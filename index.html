@@ -16,27 +16,28 @@ VOICE: a PS2 game booting up at 1am: moody, quiet, a bit grimy.
 IDEA: the game's own title screen and HUD, not a web page around a game.
 PICTURE: the live 3D street itself, full bleed, behind everything.
 COLOUR and TYPE: sodium orange #ffb347 on near-black; Anton for titles, Inter for small print.
-LAYOUT: full-screen canvas; title bottom-left over a dark gradient; radar bottom-left in play.
+LAYOUT: full-screen canvas; everything on the title screen centred, made for wide (landscape) screens; radar bottom-left in play.
 */
 :root{color-scheme:dark;--sodium:#ffb347;--ink:#f2eee6;--dim:rgba(242,238,230,.62)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#07060b;color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;touch-action:none}
 #game{position:fixed;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated}
-#start{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,5vw,64px);background:linear-gradient(180deg,rgba(7,6,11,.15) 0%,rgba(7,6,11,.35) 45%,rgba(7,6,11,.92) 100%);z-index:5}
-#start::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;text-align:center;overflow-y:auto;scrollbar-width:none;padding:clamp(18px,3vh,40px) clamp(20px,5vw,64px);background:radial-gradient(ellipse 62% 78% at 50% 50%,rgba(7,6,11,.78) 0%,rgba(7,6,11,.6) 50%,rgba(7,6,11,0) 100%),linear-gradient(180deg,rgba(7,6,11,.05) 0%,rgba(7,6,11,.1) 65%,rgba(7,6,11,.7) 100%);z-index:5}
+#start>*{flex-shrink:0}#start>:first-child{margin-top:auto}#loadmsg{margin-bottom:auto}
+#start::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
 .kicker{font-weight:600;font-size:13px;color:var(--sodium);margin:0 0 6px}
-h1{font:400 clamp(64px,13vw,168px)/.86 Anton,Impact,sans-serif;margin:0;letter-spacing:.01em;color:var(--ink);text-shadow:0 0 28px rgba(255,170,70,.25),4px 4px 0 #000}
-.sub{max-width:560px;margin:14px 0 22px;color:var(--dim);font-size:16px}
-.row{display:flex;flex-wrap:wrap;gap:18px 34px;align-items:flex-end}
+h1{font:400 clamp(64px,min(13vw,24vh),200px)/.86 Anton,Impact,sans-serif;margin:0;letter-spacing:.01em;color:var(--ink);text-shadow:0 0 28px rgba(255,170,70,.25),4px 4px 0 #000}
+.sub{max-width:680px;margin:20px 0 24px;text-wrap:balance;color:var(--dim);font-size:16px}
+.row{display:flex;flex-direction:column;gap:28px;align-items:center}
 #go{font:400 26px/1 Anton,Impact,sans-serif;letter-spacing:.06em;background:var(--sodium);color:#140c02;border:0;padding:16px 30px 15px;min-height:56px;cursor:pointer;box-shadow:5px 5px 0 #000;text-transform:uppercase}
 #go:disabled{background:#3a332a;color:#8a8070;cursor:wait;box-shadow:none}
 body.ready #go{animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{50%{filter:brightness(1.25)}}
 #go:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.keys{display:grid;grid-template-columns:auto auto;gap:3px 12px;font-size:13px;color:var(--dim)}
-.keys b{color:var(--ink);font-weight:600;white-space:nowrap}
+.keys{display:grid;grid-template-columns:repeat(3,auto auto);gap:5px 12px;text-align:left;font-size:13px;color:var(--dim)}
+.keys b{color:var(--ink);font-weight:600;white-space:nowrap}.keys span{padding-right:22px}.keys span:nth-of-type(3n){padding-right:0}
 /* city picker */
-.cities{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.cities{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:0 0 26px}
 .city{font:600 12px/1 Inter,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:9px 14px;min-height:34px;border:1px solid rgba(242,238,230,.35);background:rgba(7,6,11,.4);color:var(--ink);cursor:pointer}
 .city.on{background:var(--ink);color:#140c02;border-color:var(--ink);cursor:default}
 .city[disabled]:not(.on){opacity:.45;cursor:default}
@@ -67,7 +68,7 @@ body.playing.nohud .hud{display:none}
 .tbtn{display:none}
 :root{--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px)}
 .touchonly{display:none}body.touch .touchonly{display:block}body.touch .keys{display:none}
-body.touch #start{justify-content:flex-start;overflow-y:auto;touch-action:pan-y;padding-left:max(clamp(20px,5vw,64px),var(--sl));padding-right:max(clamp(20px,5vw,64px),var(--sr));padding-bottom:max(18px,var(--sb))}body.touch #start>*{flex-shrink:0}body.touch #start>:first-child{margin-top:auto}
+body.touch #start{touch-action:pan-y;padding-left:max(clamp(20px,5vw,64px),var(--sl));padding-right:max(clamp(20px,5vw,64px),var(--sr));padding-bottom:max(18px,var(--sb))}#turn{display:none}@media (orientation:portrait){body.touch #turn{display:block}}
 #tbar{display:none}body.touch.playing #tbar{display:flex;gap:6px;position:fixed;z-index:4;top:calc(10px + var(--st));right:calc(10px + var(--sr))}
 body.touch.playing .tbtn{display:flex;width:48px;height:48px;padding:0;border-radius:50%;background:rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.4);color:#fff;font:600 12px Inter,system-ui,sans-serif;align-items:center;justify-content:center;touch-action:none}
 body.touch.playing .tbtn:active{background:rgba(255,179,71,.55)}
@@ -78,10 +79,11 @@ body.touch.playing #radar{width:104px;height:104px;left:calc(10px + var(--sl));t
 #goto{display:none;position:fixed;z-index:6;top:calc(66px + var(--st));right:calc(10px + var(--sr));width:min(300px,calc(100% - 20px));max-height:calc(100% - 86px - var(--st) - var(--sb));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;background:rgba(7,6,11,.9);border:1px solid rgba(242,238,230,.35)}body.playing #goto.on{display:block}
 #goto button{display:block;width:100%;min-height:46px;padding:0 16px;text-align:left;font:600 15px Inter,system-ui,sans-serif;color:var(--ink);background:none;border:0;border-bottom:1px solid rgba(242,238,230,.14);touch-action:pan-y}#goto button:active{background:rgba(255,179,71,.35)}
 @media (orientation:portrait){body.touch.playing #radar{top:calc(68px + var(--st))}body.touch.playing #street{top:calc(178px + var(--st))}body.touch #toast{top:calc(200px + var(--st));width:max-content;max-width:90vw}}
-@media (max-height:480px){body.touch .sub:not(.touchonly){display:none}body.touch h1{font-size:64px;margin-bottom:14px}body.touch .sub.touchonly{margin-top:10px}}
+@media (max-height:480px){body.touch .sub:not(.touchonly){display:none}body.touch h1{font-size:64px;margin-bottom:14px}body.touch .sub.touchonly{margin-top:14px}body.touch .cities{gap:6px}body.touch .city:has(small){display:none}}
+@media (max-width:960px){.keys{grid-template-columns:repeat(2,auto auto)}.keys span:nth-of-type(n){padding-right:0}.keys span:nth-of-type(odd){padding-right:22px}}
 @media (max-width:330px){body.touch.playing #tbar{gap:3px}body.touch.playing #tbar .tbtn{width:44px;height:44px;font-size:11px}}
 @media (max-width:600px){#radar{width:120px;height:120px;left:12px;bottom:12px}.keys{display:none}h1{font-size:72px}.sub{font-size:14px}}
-@media (max-height:700px){h1{font-size:clamp(44px,15vh,96px)}#start{padding-block:18px}.sub{margin:8px 0 12px}.cities{margin-bottom:12px}}
+@media (max-height:700px){h1{font-size:clamp(44px,15vh,96px)}#start{padding-block:14px}.sub{margin:12px 0 14px}.cities{margin-bottom:14px}.row{gap:16px}}
 @media (prefers-reduced-motion:reduce){body.ready #go{animation:none}}
 </style>
 </head>
@@ -111,6 +113,7 @@ body.touch.playing #radar{width:104px;height:104px;left:calc(10px + var(--sl));t
     </div>
   </div>
   <p class="sub touchonly" style="margin-bottom:0">Left thumb walks, right thumb looks. Push further to run. Tap Go to for the sights.</p>
+  <p class="sub" id="turn" style="margin:6px 0 0">Best with your phone turned sideways.</p>
   <div id="loadmsg">Loading…</div>
   <p class="attrib">Street map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</p>
 </div>
