@@ -243,10 +243,10 @@ const rainSeed = new Float32Array(RAIN_N * 3);
 for (let i = 0; i < RAIN_N; i++) { rainSeed[i * 3] = Math.random() * 50 - 25; rainSeed[i * 3 + 1] = Math.random() * 30; rainSeed[i * 3 + 2] = Math.random() * 50 - 25; }
 let raining = false;
 function updateRain(dt, cx, cy, cz) {
-  if (!raining) return;
+  if (!raining || world.club?.deep) return; const roof = world.dry && (world.shops?.on.length || world.indoors?.(cx, cz, cy)); // none under a roof
   for (let i = 0; i < RAIN_N; i++) {
     let y = rainSeed[i * 3 + 1] - dt * 22; if (y < 0) y += 30; rainSeed[i * 3 + 1] = y;
-    const x = cx + rainSeed[i * 3], z = cz + rainSeed[i * 3 + 2], yy = cy - 8 + y;
+    const x = cx + rainSeed[i * 3], z = cz + rainSeed[i * 3 + 2], yy = roof && Math.abs(rainSeed[i * 3]) < 9 && Math.abs(rainSeed[i * 3 + 2]) < 9 && world.dry(x, z, cy - 8 + y) ? -900 : cy - 8 + y;
     rainPos.set([x, yy, z, x + 0.05, yy - 0.55, z + 0.02], i * 6);
   }
   rainGeo.attributes.position.needsUpdate = true;
@@ -319,15 +319,15 @@ try { const v = JSON.parse(localStorage.getItem('ends.vol') || '{}'); for (const
 function startAudio() { try { if (audio.snd) audio.snd.hush(false); else audio.snd = new Sound(vol); } catch (e) { audio.snd = null; } }
 const hush = () => { if (audio.snd) audio.snd.hush(true); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) hush(); else if (started && !halted) startAudio(); });
-const indoors = () => world.shops?.in ? world.shops.in.kind : world.indoors?.(player.x, player.z, player.y) ? 'shop' : null;
+const indoors = () => world.shops?.in ? world.shops.in.kind : (k => k === true ? 'shop' : k || null)(world.indoors?.(player.x, player.z, player.y));
 let stepN = 0;
 function footstep(v, run) { const S = audio.snd; if (S && !S.off) S.step(indoors() ? 'floor' : world.at && player.y > -1 && player.y < .3 && world.at(player.x, player.z) === 4 ? 'grass' : 'stone', v, stepN++ % 2 ? .07 : -.07, run); }
-const HEAR = { x: 0, y: 0, z: 0, rx: 1, rz: 0, cars: [], people: [], train: 999, trainSide: 0, rain: false, water: 999, day: false, room: null, moving: false };
+const HEAR = { x: 0, y: 0, z: 0, rx: 1, rz: 0, cars: [], people: [], train: 999, trainSide: 0, rain: false, water: 999, day: false, room: null, moving: false, club: null };
 function listen(dt, speed) {
   const S = audio.snd; if (!S || S.off) return; const c = camera.position, e = camera.matrixWorld.elements, p = PRESETS[ORDER[presetIdx]];
   HEAR.x = c.x; HEAR.y = c.y; HEAR.z = c.z; HEAR.rx = e[0]; HEAR.rz = e[2]; HEAR.cars = traffic.cars; HEAR.people = peds.list; HEAR.rain = raining; HEAR.day = p.lamps < .5; HEAR.room = freeCam ? null : indoors(); HEAR.moving = speed > .3;
   HEAR.train = train.dist ? train.dist(c.x, c.z) : 999; HEAR.trainSide = 0; if (HEAR.train < 200 && train.c) { let n = null, m = 1e9; for (const h of train.c) { const d = Math.hypot(h.position.x - c.x, h.position.z - c.z); if (h.visible && d < m) { m = d; n = h; } } if (n) HEAR.trainSide = ((n.position.x - c.x) * e[0] + (n.position.z - c.z) * e[2]) / Math.max(m, 6); }
-  HEAR.water = world.wet ? world.wet(c.x, c.z) : 999; S.update(dt, HEAR);
+  HEAR.club = world.club?.hear(c.x, c.z, c.y); HEAR.water = world.wet ? world.wet(c.x, c.z) : 999; S.update(dt, HEAR);
 }
 
 // ---------------------------------------------------------------- input
@@ -420,9 +420,9 @@ function updatePlayer(dt) {
   let ny = player.y + player.vy * dt;
   world.phys.resolve(p, 0.32, Math.max(player.y, ny), Math.max(player.y, ny) + 1.75);
   // people + cars push back
-  for (const o of peds.list) { if (o === peds.player || !o.visible) continue; const dx = p.x - o.pos.x, dz = p.z - o.pos.z, d = Math.hypot(dx, dz); if (d < 0.62 && d > 0.001) { p.x = o.pos.x + dx / d * 0.62; p.z = o.pos.z + dz / d * 0.62; } }
+  for (const o of peds.list) { if (o === peds.player || !o.visible || Math.abs(o.pos.y - player.y) > 1.7) continue; const dx = p.x - o.pos.x, dz = p.z - o.pos.z, d = Math.hypot(dx, dz); if (d < 0.62 && d > 0.001) { p.x = o.pos.x + dx / d * 0.62; p.z = o.pos.z + dz / d * 0.62; } }
   for (const c of traffic.cars) {
-    if (ny > c.h) continue;
+    if (ny > c.h || ny < -1.5) continue;
     const dx = p.x - c.x, dz = p.z - c.z; const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
     let lx = dx * cs - dz * sn, lz = dx * sn + dz * cs; const hw = c.w / 2 + 0.3, hl = c.l / 2 + 0.3;
     if (Math.abs(lx) < hw && Math.abs(lz) < hl) { if (hw - Math.abs(lx) < hl - Math.abs(lz)) lx = Math.sign(lx) * hw; else lz = Math.sign(lz) * hl; p.x = c.x + lx * cs + lz * sn; p.z = c.z - lx * sn + lz * cs; }
@@ -451,10 +451,11 @@ function updateCamera(dt, speed) { if (freeCam) return;
   } else {
     camTarget.set(player.x, player.y + 1.55, player.z);
     const dir = new THREE.Vector3(Math.sin(player.yaw) * Math.cos(player.pitch), -Math.sin(player.pitch), Math.cos(player.yaw) * Math.cos(player.pitch));
-    let want = 3.6;
-    for (let d = 0.5; d <= 3.6; d += 0.25) { const x = camTarget.x + dir.x * d, y = camTarget.y + dir.y * d + 0.3, z = camTarget.z + dir.z * d; if (world.phys.solidAt(x, y, z) || y < 0.3) { want = Math.max(0.6, d - 0.4); break; } }
-    camDist += (want - camDist) * Math.min(1, dt * (want < camDist ? 14 : 3));
-    camera.position.set(camTarget.x + dir.x * camDist + Math.cos(player.yaw) * 0.45, Math.max(0.4, camTarget.y + dir.y * camDist + 0.3), camTarget.z + dir.z * camDist - Math.sin(player.yaw) * 0.45);
+    let want = 3.6; const low = player.y < -.3 && world.club?.in; // down in the club the floor is not at street level
+    for (let d = 0.5; d <= 3.6; d += 0.25) { const x = camTarget.x + dir.x * d, y = camTarget.y + dir.y * d + 0.3, z = camTarget.z + dir.z * d; if (world.phys.solidAt(x, y, z) || y < (low ? world.phys.ground(x, z, y) + .2 : 0.3)) { want = Math.max(0.6, d - 0.4); break; } }
+    if (want < camDist && (low || world.phys.solidAt(camTarget.x + dir.x * camDist, camTarget.y + dir.y * camDist + .3, camTarget.z + dir.z * camDist))) camDist = want; else camDist += (want - camDist) * Math.min(1, dt * (want < camDist ? 14 : 3)); // never behind a wall, even for a moment
+    let side = .45; const cx = camTarget.x + dir.x * camDist, cy = camTarget.y + dir.y * camDist + .3, cz = camTarget.z + dir.z * camDist; while (side > 0 && world.phys.solidAt(cx + Math.cos(player.yaw) * (side + .12), cy, cz - Math.sin(player.yaw) * (side + .12))) side = Math.max(0, side - .15); // over the shoulder, unless there is a wall there
+    camera.position.set(camTarget.x + dir.x * camDist + Math.cos(player.yaw) * side, Math.max(low ? -9 : 0.4, camTarget.y + dir.y * camDist + 0.3), camTarget.z + dir.z * camDist - Math.sin(player.yaw) * side);
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
   }
 }
@@ -548,7 +549,7 @@ async function boot() {
     status('Pouring concrete…'); await frame();
     const T = baseTextures(); window.__T = T;
     status('Loading…'); await frame();
-    world = await city.build(scene, T); window.__W = world; post.uniforms.uRaw.value = world.raw ? 1 : 0;
+    world = await city.build(scene, T); window.__W = world; world.beat = () => audio.snd?.beat(); world.amb = () => [...AMBIENT.uSide.value, ...AMBIENT.uUp.value, AMBIENT.uOwn.value]; post.uniforms.uRaw.value = world.raw ? 1 : 0;
     if (world.spawn) { player.x = world.spawn.x; player.z = world.spawn.z; player.yaw = world.spawn.yaw; player.y = world.phys.ground(player.x, player.z, 0.3); }
     status('Letting people out…'); await frame();
     if (world.mood) presetIdx = Math.max(0, ORDER.indexOf(world.mood));
@@ -607,7 +608,7 @@ window.__ends = { renderer, scene, audio, hear: HEAR, menu: mainMenu, state: () 
     const pct = q => { let a = 0; for (let k = 0; k < 256; k++) { a += vs[k]; if (a >= n * q) return k; } return 255; };
     return { rgb: [r / n | 0, g / n | 0, bl / n | 0], sat: sat / n | 0, val: val / n | 0, p5: pct(0.05), p95: pct(0.95) };
   },
-  frame(n = 1) { for (let i = 0; i < n; i++) tick(1 / 60); return 'ok'; },
+  frame(n = 1) { for (let i = 0; i < n; i++) tick(1 / 60); return 'ok'; }, step(dt) { const speed = updatePlayer(dt); updateCamera(dt, speed); world.tick?.(dt, camera.position, player); }, // moves the game on without drawing it
   sim(n, dt = 1 / 60) { let maxY = 0; for (let i = 0; i < n; i++) { updatePlayer(dt); traffic.update(dt, player); maxY = Math.max(maxY, player.y); } return { x: +player.x.toFixed(2), y: +player.y.toFixed(2), z: +player.z.toFixed(2), maxY: +maxY.toFixed(2), g: player.grounded }; }, active(v) { debugActive = v; },
   talk, start() { started = true; $('start').style.display = 'none'; document.body.classList.add('playing'); },
 };

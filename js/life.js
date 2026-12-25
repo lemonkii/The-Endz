@@ -25,10 +25,12 @@ const POSE = {
   pocket: [['armL', -.10, 0, -.12], ['armR', -.10, 0, .12], ['foreL', .42, 0, .22], ['foreR', .42, 0, -.22], ['thighL', .05, 0, -.05], ['thighR', -.04, 0, .06]],
   hip: [['armL', -.10, 0, -.55], ['armR', .05, 0, .10], ['foreL', .4, 0, 1.35], ['foreR', .15, 0, 0], ['thighL', .1, 0, -.08], ['thighR', 0, 0, .03]],
   talk: [['armL', .05, 0, -.12], ['armR', .5, 0, .18], ['foreL', .3, 0, 0], ['foreR', 1.2, 0, -.1], ['head', 0, .3, 0]],
+  dance: [['foreL', .16, 0, .05], ['foreR', .2, 0, -.05]],
   sit: [['thighL', 1.45, 0, -.12], ['thighR', 1.5, 0, .14], ['shinL', -1.35, 0, 0], ['shinR', -1.2, 0, 0], ['armL', .55, 0, -.12], ['armR', .5, 0, .12], ['foreL', .75, 0, .2], ['foreR', .85, 0, -.2], ['spine', .16, 0, 0]],
   ride: [['thighL', 1.5, 0, -.16], ['thighR', 1.5, 0, .16], ['shinL', -1.45, 0, 0], ['shinR', -1.45, 0, 0], ['armL', .33, 0, -.33], ['armR', .33, 0, .33], ['foreL', 1.20, 0, .2], ['foreR', 1.20, 0, -.2], ['spine', .12, 0, 0]],
   pillion: [['thighL', 1.35, 0, -.36], ['thighR', 1.35, 0, .36], ['shinL', -1.6, 0, 0], ['shinR', -1.6, 0, 0], ['armL', .46, 0, -.11], ['armR', .46, 0, .11], ['foreL', .98, 0, .47], ['foreR', .98, 0, -.47], ['spine', .08, 0, 0]],
 };
+export const BEAT = { v: 0 }; // where the club's music has got to, in beats
 const WALK = 1.36; // metres in one full cycle of two steps
 const LANE = .28; // people keep to one side of the path
 const SGN = -1; // the rig's bones rotate the other way round from Blender's pose numbers
@@ -61,7 +63,18 @@ export class Crowd {
     const R = p.rig; b.root.position.set(0, R.root, 0);
     if (s > .02) this.walk_(p, s);
     else { if (p.pose === 'sit') b.root.position.y = .50; b.chest.rotation.x += br * .018; if (p.pose !== 'sit' && p.pose !== 'ride' && p.pose !== 'pillion') { b.root.rotation.z = sway * .018; b.thighL.rotation.z -= sway * .018; b.thighR.rotation.z -= sway * .018; }
+      if (p.pose === 'dance') { this.dance_(p); return; }
       b.head.rotation.y += Math.sin(t * .31 + p.seed * 7) * .28; if (p.pose === 'talk') b.foreR.rotation.x += Math.sin(t * 2.1 + p.seed) * .18; }
+  }
+  // on the beat: knees give, weight goes from foot to foot, and the arms do whatever this one thinks is dancing
+  dance_(p) {
+    const b = p.b, R = p.rig, k = BEAT.v + (p.seed % 1) * .10 - .05, st = p.style || 0, hit = .5 + .5 * Math.cos(k * TAU), sd = Math.sin(k * TAU / 4), sw = Math.sin(k * TAU / 2), big = .7 + (p.seed * 7 % 1) * .5, drop = (.022 + .042 * hit) * big, side = sd * .055 * big; b.root.rotation.z = 0; b.root.position.set(side, R.root - drop, 0);
+    for (const n of ['L', 'R']) { const o = n === 'L' ? 1 : -1, up = st === 3 ? Math.max(0, sw * o) * .16 * big : Math.max(0, -sd * o) * .035, h = R.hip - drop - up, d = Math.min(h, (R.a + R.b) * .9985), a = Math.acos(Math.min(1, (R.a * R.a + d * d - R.b * R.b) / (2 * R.a * d))), e = Math.PI - Math.acos(Math.max(-1, (R.a * R.a + R.b * R.b - d * d) / (2 * R.a * R.b))), z = Math.atan2(side, R.hip); b['thigh' + n].rotation.set(SGN * a, 0, -z + .05 * o * -1); b['shin' + n].rotation.set(SGN * -e, 0, 0); b['foot' + n].rotation.set(SGN * (e - a), 0, z); }
+    const set = (n, x, y, z) => b[n].rotation.set(SGN * x, y, z), q = .5 + .5 * sw; b.spine.rotation.set(SGN * .06, sd * .10, -sd * .05); b.chest.rotation.set(SGN * (.04 + .05 * hit), sd * .16, sd * .04); b.head.rotation.set(SGN * -(.02 + .15 * hit), -sd * .12, 0);
+    if (st === 1) { set('armR', 2.45 + .22 * hit, 0, .22); set('foreR', .55 + .35 * hit, 0, -.1); set('armL', .25, 0, -.18); set('foreL', 1.25 + .2 * hit, 0, .3); }
+    else if (st === 2) { for (const [n, o] of [['L', 1], ['R', -1]]) { const w = Math.sin(k * TAU / 2 + (o > 0 ? 0 : Math.PI)); set('arm' + n, .75 + .3 * w, 0, -.12 * o); set('fore' + n, 1.35 - .35 * w, 0, .35 * o); } }
+    else if (st === 4) { set('armL', .72, 0, .06); set('foreL', .62 + .06 * hit, 0, .05); set('armR', .70 + .05 * sd, 0, -.05); set('foreR', .66, 0, -.05 + .1 * sd); b.head.rotation.x = SGN * -(.22 + .14 * hit); }     // the DJ looks at the decks
+    else { set('armL', .30 + .35 * q, 0, -.14); set('foreL', 1.15 + .3 * hit, 0, .25); set('armR', .30 + .35 * (1 - q), 0, .14); set('foreR', 1.15 + .3 * hit, 0, -.25); }
   }
   // one step after another: each foot lands on the heel, stays where it is while the body passes over it, rolls off the toe and swings through
   walk_(p, k) {

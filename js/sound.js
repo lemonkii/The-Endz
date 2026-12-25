@@ -1,8 +1,8 @@
 // Everything you hear. Field recordings (sources in tools/blender/SOURCES.md) on two buses: your own footsteps, and the city behind them.
 // Each loop file carries a quarter second of itself wrapped round both ends, so it loops exactly LEN seconds whatever padding the MP3 adds.
-const LEN = { city: 48, roll_dry: 8, roll_wet: 8, petrol: 4.45, diesel: 4.45, babble: 25.5, river: 33.5, rain: 23.5, birds: 28.5, train: 11.4286 };
+const LEN = { city: 48, roll_dry: 8, roll_wet: 8, petrol: 4.45, diesel: 4.45, babble: 25.5, river: 33.5, rain: 23.5, birds: 28.5, train: 11.4286, club: 1280 / 44 };
 const PASS = ['pass_d232', 'pass_d514', 'pass_d68', 'pass_h675'], PASSW = ['pass_w424', 'pass_w148'], DOG = ['dog0', 'dog1', 'dog2'];
-const CHAT = { pub: 1, chips: .3, kebab: .3, barber: .3, records: .22, cabs: .15 }; // how much talk there is in each kind of shop
+const CHAT = { pub: 1, chips: .3, kebab: .3, barber: .3, records: .22, cabs: .15, club: .8 }; // how much talk there is in each kind of shop
 const BIG = /^(bus|cab|van|lorry)/, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a), pick = l => l[Math.floor(Math.random() * l.length)];
 
 export class Sound {
@@ -13,21 +13,24 @@ export class Sound {
     this.stepBus = gain(vol.steps, this.master);
     const lim = this.lim = C.createDynamicsCompressor(); lim.threshold.value = -16; lim.knee.value = 8; lim.ratio.value = 6; lim.attack.value = .01; lim.release.value = .3; this.bg = gain(0, this.master); lim.connect(gain(.46, this.bg)); // several cars at once never swell over the top. The .46 takes back the boost browsers add after a compressor
     this.room = gain(1, lim); // talk and rain-free indoor sound
+    this.tune = gain(.62, this.bg); // the club's music keeps clear of the limiter, so it does not push everything else down
     this.wall = C.createBiquadFilter(); this.wall.type = 'lowpass'; this.wall.frequency.value = 16000; this.wall.Q.value = .3; this.street = gain(1, this.wall); this.wall.connect(lim); // the street, heard through the shop front when you are inside
     this.next = { pass: rnd(4, 9), siren: rnd(35, 80), dog: rnd(25, 60) }; this.load();
   }
   async load() { // the ones you notice first come first; anything that fails is just missing
     const get = async n => { try { const r = await fetch(new URL(`../assets/sound/${n}.mp3`, import.meta.url)); if (!r.ok) throw new Error(r.status); this.buf[n] = await this.ctx.decodeAudioData(await r.arrayBuffer()); } catch (e) { (this.failed ||= []).push(n); console.warn('no sound: ' + n, e.message); } };
-    for (const l of [['step_stone', 'step_grass', 'step_floor'], ['city', 'roll_dry', 'petrol', 'diesel'], ['train', 'babble', 'river', 'pass_d232', 'pass_d514'], ['rain', 'roll_wet', 'pass_d68', 'pass_h675'], ['siren', ...DOG, ...PASSW, 'birds']]) await Promise.all(l.map(get)); this.ready = true;
+    for (const l of [['step_stone', 'step_grass', 'step_floor'], ['city', 'roll_dry', 'petrol', 'diesel'], ['train', 'babble', 'river', 'pass_d232', 'pass_d514'], ['rain', 'roll_wet', 'pass_d68', 'pass_h675'], ['club'], ['siren', ...DOG, ...PASSW, 'birds']]) await Promise.all(l.map(get)); this.ready = true;
   }
   src(n, rate = 1) { const s = this.ctx.createBufferSource(); s.buffer = this.buf[n]; s.playbackRate.value = rate; if (LEN[n]) { s.loop = true; s.loopStart = .25; s.loopEnd = .25 + LEN[n]; } return s; }
-  start(s, n) { s.start(0, LEN[n] ? .25 + Math.random() * LEN[n] * .98 : 0); return s; }
+  start(s, n) { if (n === 'club') { s.start(0, .25); this.beat0 = this.ctx.currentTime; return s; } s.start(0, LEN[n] ? .25 + Math.random() * LEN[n] * .98 : 0); return s; }
   // a loop that is there whenever it is wanted: level(name, gain, seconds to get there)
   level(n, v, tc = .6, bus = this.street, hz = 0) {
     let l = this.loops[n]; if (!l) { if (v < .001 || !this.buf[n]) return null; const C = this.ctx, g = C.createGain(), f = C.createBiquadFilter(), p = C.createStereoPanner(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = hz || 16000; f.Q.value = .3; const s = this.src(n); s.connect(f).connect(g).connect(p).connect(bus); this.start(s, n); l = this.loops[n] = { s, g, f, p }; }
     const T = this.ctx.currentTime; l.g.gain.setTargetAtTime(v, T, tc); if (hz) l.f.frequency.setTargetAtTime(hz, T, tc);
     if (v < .001) { l.quiet = (l.quiet || 0) + 1; if (l.quiet > 80) { l.s.stop(); l.p.disconnect(); delete this.loops[n]; } } else l.quiet = 0; return l;
   }
+  // how many beats of the club's tune have gone by; null when it is not playing
+  beat() { return this.loops.club && !this.off && this.ctx.state === 'running' ? (this.ctx.currentTime - this.beat0) * 2.2 : null; }
   once(n, v, { hz = 16000, pan = 0, to = pan, rate = 1 } = {}) { if (!this.buf[n]) return; const C = this.ctx, T = C.currentTime, s = this.src(n, rate), g = C.createGain(), f = C.createBiquadFilter(), p = C.createStereoPanner(); g.gain.value = v; f.type = 'lowpass'; f.frequency.value = hz; f.Q.value = .3; p.pan.setValueAtTime(pan, T); p.pan.linearRampToValueAtTime(to, T + this.buf[n].duration / rate); s.connect(f).connect(g).connect(p).connect(this.street); s.onended = () => p.disconnect(); s.start(); }
   // your own feet: real steps, six to a surface, one every .7 s in the file. Never the same one twice running, and no two quite alike
   step(kind, vol, pan, run) { const b = this.buf['step_' + kind]; if (!b) return; const C = this.ctx, T = C.currentTime, s = C.createBufferSource(), g = C.createGain(), f = C.createBiquadFilter(), p = C.createStereoPanner(); let i = Math.floor(Math.random() * 5); if (i >= this.lastStep) i++; this.lastStep = i;
@@ -54,7 +57,7 @@ export class Sound {
     if (this.off || this.ctx.state !== 'running') return; const T = this.ctx.currentTime; this.t += dt; if ((this.scan += dt) < .06) return; dt = this.scan; this.scan = 0;
     this.still = E.moving ? 0 : this.still + dt; const inn = E.room ? 1 : 0, high = clamp((E.y - 5) / 18, 0, 1);
     this.bg.gain.setTargetAtTime(this.vol.city * (this.still < .35 ? .8 : 1), T, .5); // the city leans back a little while you walk
-    this.street.gain.setTargetAtTime(inn ? .34 : 1, T, .12); this.wall.frequency.setTargetAtTime(inn ? 520 : 16000, T, .1);
+    const K = E.club; this.street.gain.setTargetAtTime(K && K.deep ? .34 * (1 - .92 * K.deep) : inn ? .34 : 1, T, .12); { const l = this.level('club', K ? K.v : 0, .12, this.tune, K ? K.hz : 230); if (l && K) l.f.Q.value = .5; } this.wall.frequency.setTargetAtTime(inn ? 520 : 16000, T, .1);
     this.level('city', .17 + .07 * high, 1.2); this.cars(dt, E);
     this.level('rain', E.rain ? .14 : 0, 1); this.level('birds', E.day ? .16 : 0, 1.5);
     this.level('river', E.water < 70 ? .19 * (1 - E.water / 70) ** 2 : 0, .8);
