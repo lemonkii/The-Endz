@@ -10,7 +10,7 @@ import rmap from './data/river-map.js';
 
 const D = Math.PI / 180, P = Math.PI, A = rmap.pos, NF = A.N[2];
 const T = Object.fromEntries(Object.entries(map.PL).map(([n, [x0, y0, X, Z, p]]) => { const c = Math.cos(p * D), s = Math.sin(p * D); return [n, { p: p * D, to: (x, y) => [X + (x - x0) * c + (y - y0) * s, Z + (x - x0) * s - (y - y0) * c], from: (X_, Z_) => { const a = X_ - X, b = Z_ - Z; return [x0 + a * c + b * s, y0 + a * s - b * c]; } }]; }));
-export const TINTS = { cut_tree: 1.8, cut_tree_s: 1.7, cut_tree_d: 2.2, road_hs_d: .62, cut_autumn: 1.7 };
+export const TINTS = { bus_bits: 1.4, cut_tree: 1.8, cut_tree_s: 1.7, cut_tree_d: 2.2, road_hs_d: .62, cut_autumn: 1.7 };
 const pF = (x, y, rot, u, v) => { const c = Math.cos(rot * D), s = Math.sin(rot * D); return [x + u * c - v * s, y + u * s + v * c]; };
 const inPoly = (q, x, y) => { let r = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > y) !== (q[j][1] > y) && x < (q[j][0] - q[i][0]) * (y - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) r = !r; return r; };
 

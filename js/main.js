@@ -342,12 +342,12 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) hush(
 const indoors = () => world.shops?.in ? world.shops.in.kind : (k => k === true ? 'shop' : k || null)(world.indoors?.(player.x, player.z, player.y));
 let stepN = 0;
 function footstep(v, run) { const S = audio.snd; if (S && !S.off) S.step(indoors() ? 'floor' : world.at && player.y > -1 && player.y < .3 && world.at(player.x, player.z) === 4 ? 'grass' : 'stone', v, stepN++ % 2 ? .07 : -.07, run); }
-const HEAR = { x: 0, y: 0, z: 0, rx: 1, rz: 0, cars: [], people: [], train: 999, trainSide: 0, rain: false, water: 999, day: false, room: null, moving: false, club: null };
+const HEAR = { x: 0, y: 0, z: 0, rx: 1, rz: 0, cars: [], people: [], train: 999, trainSide: 0, rain: false, water: 999, day: false, room: null, moving: false, club: null, tube: null, bike: 0 };
 function listen(dt, speed) {
   const S = audio.snd; if (!S || S.off) return; const c = camera.position, e = camera.matrixWorld.elements, p = PRESETS[ORDER[presetIdx]];
   HEAR.x = c.x; HEAR.y = c.y; HEAR.z = c.z; HEAR.rx = e[0]; HEAR.rz = e[2]; HEAR.cars = traffic.cars; HEAR.people = peds.list; HEAR.rain = raining; HEAR.day = p.lamps < .5; HEAR.room = freeCam ? null : indoors(); HEAR.moving = speed > .3;
   HEAR.train = train.dist ? train.dist(c.x, c.z) : 999; HEAR.trainSide = 0; if (HEAR.train < 200 && train.c) { let n = null, m = 1e9; for (const h of train.c) { const d = Math.hypot(h.position.x - c.x, h.position.z - c.z); if (h.visible && d < m) { m = d; n = h; } } if (n) HEAR.trainSide = ((n.position.x - c.x) * e[0] + (n.position.z - c.z) * e[2]) / Math.max(m, 6); }
-  HEAR.club = world.club?.hear(c.x, c.z, c.y); HEAR.water = world.wet ? world.wet(c.x, c.z) : 999; S.update(dt, HEAR);
+  HEAR.tube = world.tube?.hear() || null; HEAR.club = HEAR.tube ? null : world.club?.hear(c.x, c.z, c.y); HEAR.bike = bike.on ? Math.abs(bike.v) : 0; HEAR.water = world.wet ? world.wet(c.x, c.z) : 999; S.update(dt, HEAR);
 }
 
 // ---------------------------------------------------------------- input
@@ -419,13 +419,26 @@ function showStick() { const s = $('stick'), on = stick.id !== null; s.classList
 function sights(on) { const el = $('goto'); if (on && !el.children.length) for (const k of Object.keys(world.refs || {})) { const b = document.createElement('button'); b.type = 'button'; b.textContent = k.length > 1 ? k[0].toUpperCase() + k.slice(1) : VIEWS[k] || 'View ' + k; b.addEventListener('click', () => { sights(false); const r = world.refs[k], w = r.walk || [r.pos[0], r.pos[2], .3, r.yaw, r.pitch]; if (k.length < 2) sceneWeather(0); else if (r.weather !== undefined) sceneWeather(r.weather); if (r.mood) __ends.mood(r.mood); camera.fov = 62; camera.updateProjectionMatrix(); if (world.stage) world.stage(k); __ends.go(w[0], w[1], w[3] ?? r.yaw, w[4] ?? 0, w[2] ?? .3); toast(b.textContent); if (!touch) lock(); }); el.appendChild(b); } el.classList.toggle('on', on); }
 const VIEWS = { A: 'Estate parade', B: 'Under the canopy', C: 'Electronics shop', D: 'Garage court', E: 'Barber and chip shop', F: 'Back alley', G: 'Clothes bank', H: 'Launderette', K: 'High street', M: 'Club queue', J: 'Terraces and arches', I: 'Rooftop', P: 'Cathedral alley', O: 'Rooftop with water tank', N: 'Roof bar', Q: 'River walk', L: 'Docks' };
 $('tG').addEventListener('click', () => { if (started && !halted) sights(!$('goto').classList.contains('on')); });
-for (const [id, code] of [['tV', 'KeyV'], ['tT', 'KeyT'], ['tR', 'KeyR'], ['tJ', 'Space'], ['tM', 'KeyM'], ['tF', 'KeyF']]) {
+for (const [id, code] of [['tV', 'KeyV'], ['tT', 'KeyT'], ['tR', 'KeyR'], ['tJ', 'Space'], ['tM', 'KeyM'], ['tF', 'KeyF'], ['tB', 'KeyB']]) {
   const el = $(id); if (!el) continue;
   el.addEventListener('touchstart', ev => { ev.preventDefault(); dispatchEvent(new KeyboardEvent('keydown', { code })); setTimeout(() => dispatchEvent(new KeyboardEvent('keyup', { code })), 120); });
 }
 
 // ---------------------------------------------------------------- player movement
-function offBike() { } function bikeKey() { }
+// ---------------------------------------------------------------- the bike
+// B gets you on wherever you are, and off again; it stays where you leave it. W pedals, S brakes, A and D or the mouse steer. It cannot come indoors.
+const bike = { on: false, v: 0, h: 0, lean: 0, crank: 0, roll: 0, x: 0, z: 0, y: 0, g: null };
+function placeBike(dt) { const g = bike.g; if (!g) return; if (bike.on) { bike.x = player.x; bike.z = player.z; bike.y = player.y + eyeOff; } g.g.position.set(bike.x, bike.y, bike.z); g.g.rotation.set(0, bike.h + Math.PI, bike.on ? bike.lean : -.16, 'YXZ'); g.wheels.forEach(w => { w.rotation.x = bike.roll; }); g.crank.rotation.x = bike.crank; g.steer.rotation.y = bike.on ? bike.turn || 0 : .35; g.relight?.(); }
+function offBike() { if (!bike.on) return; bike.on = false; bike.v = 0; player.vx *= .3; player.vz *= .3; peds.player.pose = 'stand'; peds.player.tilt = 0; placeBike(0); }
+function bikeKey() {
+  if (!world.bike) return; if (bike.on) { offBike(); toast('Parked. B to get back on'); return; } if (world.deep || indoors()) { toast('Not in here'); return; } if (!player.grounded || player.y > 1.2) { toast('Not up here'); return; }
+  const near = bike.g && bike.y > -50 && Math.hypot(bike.x - player.x, bike.z - player.z) < 3.5; bike.g ||= world.bike(); bike.on = true; bike.v = 0; bike.h = player.yaw; if (near) { player.x += (bike.x - player.x) * .6; player.z += (bike.z - player.z) * .6; } peds.player.pose = 'cycle'; audio.snd?.once('bell', .22, { bus: audio.snd.stepBus }); toast(near ? 'Back on' : 'Hire bike: W pedal, S brake, A and D steer'); placeBike(0);
+}
+function steerBike(dt, fwd, strafe, run) {
+  player.yaw -= strafe * dt * 1.9 * Math.min(1, .35 + Math.abs(bike.v) / 5); let d = player.yaw - bike.h; d = ((d + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; const w = Math.max(-2.4, Math.min(2.4, d * 5)) * Math.min(1, .25 + Math.abs(bike.v) / 3); bike.h += w * dt;
+  const top = run ? 10.5 : 7.2, a = fwd > .1 ? bike.v < top * fwd ? 3.4 * (1.15 - bike.v / top) : -1.2 : fwd < -.1 ? bike.v > .2 ? -8 : bike.v > -1.2 ? -1.6 : 0 : bike.v > 0 ? -.9 : 1.5; bike.v += a * dt; if (Math.abs(fwd) < .1 && Math.abs(bike.v) < .08) bike.v = 0;
+  bike.lean += (Math.max(-.42, Math.min(.42, w * bike.v * .055)) - bike.lean) * Math.min(1, dt * 7); bike.turn = (bike.turn || 0) + (Math.max(-.6, Math.min(.6, w * .28)) - (bike.turn || 0)) * Math.min(1, dt * 9); bike.roll += bike.v * dt / .34; if (fwd > .1) bike.crank += bike.v * dt / .34 / 2.6; player.vx = -Math.sin(bike.h) * bike.v; player.vz = -Math.cos(bike.h) * bike.v;
+}
 let world, peds, traffic, train;
 const camTarget = new THREE.Vector3();
 let eyeOff = 0, camSide = .45; // what the eye still lags behind the feet after a step up or down
@@ -439,13 +452,14 @@ function updatePlayer(dt) {
   let mx = -sy * fwd + cy * strafe, mz = -cy * fwd - sy * strafe;
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const k = Math.min(1, dt * (player.grounded ? 10 : 2.5));
-  player.vx += (mx * sp - player.vx) * k; player.vz += (mz * sp - player.vz) * k;
+  if (bike.on) steerBike(dt, fwd, strafe, run); else { player.vx += (mx * sp - player.vx) * k; player.vz += (mz * sp - player.vz) * k; }
   const p = { x: player.x + player.vx * dt, z: player.z + player.vz * dt };
   // jump / gravity
-  if (keys.Space && player.grounded) { player.vy = 4.8; player.grounded = false; }
+  if (keys.Space && player.grounded && !bike.on) { player.vy = 4.8; player.grounded = false; }
   player.vy -= 15 * dt;
   let ny = player.y + player.vy * dt;
   world.phys.resolve(p, 0.32, Math.max(player.y, ny), Math.max(player.y, ny) + 1.75);
+  if (bike.on) { const s = bike.v < 0 ? -1 : 1, fx = -Math.sin(bike.h) * .62 * s, fz = -Math.cos(bike.h) * .62 * s, q = { x: p.x + fx, z: p.z + fz }, Y = Math.max(player.y, ny); world.phys.resolve(q, .22, Y, Y + 1.2); p.x += q.x - p.x - fx; p.z += q.z - p.z - fz; } // the front wheel stops at walls too
   // people + cars push back
   for (const o of peds.list) { if (o === peds.player || !o.visible || Math.abs(o.pos.y - player.y) > 1.7) continue; const dx = p.x - o.pos.x, dz = p.z - o.pos.z, d = Math.hypot(dx, dz); if (d < 0.62 && d > 0.001) { p.x = o.pos.x + dx / d * 0.62; p.z = o.pos.z + dz / d * 0.62; } }
   for (const c of traffic.cars) {
@@ -465,6 +479,7 @@ function updatePlayer(dt) {
   { const b = (world.boundsAt && world.boundsAt(player.x)) || world.bounds || [-309, 309, -319, 134]; player.x = Math.max(b[0], Math.min(b[1], player.x)); player.z = Math.max(b[2], Math.min(b[3], player.z)); }
   // walk cycle + footsteps
   const speed = moved / Math.max(dt, 1e-4);
+  if (bike.on) { if (speed < Math.abs(bike.v) * .6) bike.v *= Math.max(0, 1 - dt * 14); if (indoors() || world.deep || player.y < -.4) { const h = bike.h; offBike(); bike.x += Math.sin(h) * 1.6; bike.z += Math.cos(h) * 1.6; bike.y = world.phys.ground(bike.x, bike.z, .3); toast('No bikes inside'); } placeBike(dt); const q = peds.player; q.pos.set(player.x, player.y + eyeOff, player.z); q.yaw = bike.h + Math.PI; q.swing = 0; q.phase = bike.crank; q.tilt = bike.lean; stepAcc = .9; bobT = 0; return speed; }
   if (player.grounded && speed > 0.3) { const len = run ? 2.05 : 1.35; stepAcc += moved; bobT = stepAcc / len * Math.PI * 2; if (stepAcc > len) { stepAcc -= len; if (stepAcc > len) stepAcc = 0; footstep(run ? .16 : .115, run); } } else stepAcc = .9;
   const pp = peds.player;
   pp.pos.set(player.x, player.y, player.z); pp.yaw = player.yaw + Math.PI;
@@ -481,8 +496,8 @@ function updateCamera(dt, speed) { if (freeCam) return;
   } else {
     camTarget.set(player.x, player.y + 1.55 + eyeOff, player.z);
     const dir = new THREE.Vector3(Math.sin(player.yaw) * Math.cos(player.pitch), -Math.sin(player.pitch), Math.cos(player.yaw) * Math.cos(player.pitch));
-    let want = 3.6; const low = player.y < -.3 && world.phys.ground(player.x, player.z, player.y) < -.3; // below street level the floor is not at 0
-    for (let d = .3; d <= 3.6; d += .1) { const x = camTarget.x + dir.x * d, y = camTarget.y + dir.y * d + .3 * Math.min(1, d), z = camTarget.z + dir.z * d; if (camSolid(x, y, z) || y < (low ? world.phys.ground(x, z, y) + .2 : 0.3)) { want = Math.max(.5, d - .3); break; } }
+    const far = bike.on ? 4.6 : 3.6; let want = far; const low = player.y < -.3 && world.phys.ground(player.x, player.z, player.y) < -.3; // below street level the floor is not at 0
+    for (let d = .3; d <= far; d += .1) { const x = camTarget.x + dir.x * d, y = camTarget.y + dir.y * d + .3 * Math.min(1, d), z = camTarget.z + dir.z * d; if (camSolid(x, y, z) || y < (low ? world.phys.ground(x, z, y) + .2 : 0.3)) { want = Math.max(.5, d - .3); break; } }
     camDist = want < camDist ? want : camDist + (want - camDist) * Math.min(1, dt * 4); // never behind a wall, even for a moment; glides back out
     let side = .45; const cx = camTarget.x + dir.x * camDist, cy = camTarget.y + dir.y * camDist + .3 * Math.min(1, camDist), cz = camTarget.z + dir.z * camDist; while (side > 0 && camSolid(cx + Math.cos(player.yaw) * (side + .12), cy, cz - Math.sin(player.yaw) * (side + .12))) side = Math.max(0, side - .05); // over the shoulder, unless there is a wall there
     camSide = side < camSide ? side : camSide + (side - camSide) * Math.min(1, dt * 5);
@@ -622,7 +637,7 @@ for (const [id, k] of [['vSteps', 'steps'], ['vCity', 'city']]) { const el = $(i
 // tiny console hook for poking around: __ends.go(x, z, yaw)
 window.__ends = { renderer, scene, audio, hear: HEAR, menu: mainMenu, state: () => ({ started, halted, locked, touch }),
   player, go(x, z, yaw = player.yaw, pitch = 0, y = 0.3) { freeCam = false; if (y > -1) world.leaveTube?.(); player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; player.y = world.phys.ground(x, z, y); player.vy = 0; player.vx = 0; player.vz = 0; eyeOff = 0; },
-  mouse, tp(v) { thirdPerson = v; }, time(i) { presetIdx = i; applyPreset(); }, mood(n) { const i = ORDER.indexOf(n); if (i >= 0 && i !== presetIdx) { presetIdx = i; applyPreset(); } }, rain(v) { setWeather(v ? 1 : 0, true); }, wet(v) { setWeather(v ? 2 : 0, true); },
+  bike, bikeKey, mouse, tp(v) { thirdPerson = v; }, time(i) { presetIdx = i; applyPreset(); }, mood(n) { const i = ORDER.indexOf(n); if (i >= 0 && i !== presetIdx) { presetIdx = i; applyPreset(); } }, rain(v) { setWeather(v ? 1 : 0, true); }, wet(v) { setWeather(v ? 2 : 0, true); },
   info() { return { ...lastInfo, geos: renderer.info.memory.geometries, zone: zoneName, meshes: scene.children.length }; },
   key(code, down) { keys[code] = down; },
   grab() { const b = new Uint16Array(rt.width * rt.height * 4); renderer.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, b); return { w: rt.width, h: rt.height, b }; },

@@ -107,6 +107,7 @@ body.touch.playing #radar{width:104px;height:104px;left:calc(10px + var(--sl));t
       <b>1–9</b><span>saved views and sights</span>
       <b>Shift + 1–9</b><span>nine more views</span>
       <b>F</b><span>talk to people and shopkeepers</span>
+      <b>B</b><span>get on and off a bike</span>
       <b>V</b><span>first / third person</span>
       <b>T · R</b><span>time of day · rain, wet, dry</span>
       <b>M</b><span>map: drag, zoom, put a marker down, go there</span>
@@ -127,17 +128,18 @@ body.touch.playing #radar{width:104px;height:104px;left:calc(10px + var(--sl));t
 <div id="toast" class="hud"></div>
 <div id="fps" class="hud"></div>
 <div id="cross" class="hud"></div>
-<div id="hint" class="hud"><b>F</b> talk &nbsp; <b>V</b> camera &nbsp; <b>T</b> time &nbsp; <b>R</b> rain &nbsp; <b>M</b> map &nbsp; <b>G</b> go to &nbsp; <b>Esc</b> pause, sound, main menu</div>
+<div id="hint" class="hud"><b>F</b> talk &nbsp; <b>V</b> camera &nbsp; <b>T</b> time &nbsp; <b>R</b> rain &nbsp; <b>M</b> map &nbsp; <b>G</b> go to &nbsp; <b>B</b> bike &nbsp; <b>Esc</b> pause, sound, main menu</div>
 <div id="paused"><p>Paused</p>
   <div class="pbtns"><button id="pGo" type="button">Carry on</button><button id="pMenu" type="button">Main menu</button></div>
   <label for="vSteps">Footsteps<input id="vSteps" type="range" min="0" max="150" value="100"></label>
   <label for="vCity">City sounds<input id="vCity" type="range" min="0" max="150" value="100"></label>
   <div class="prow"><span>Ground</span><div id="pGround"><button type="button" data-v="null">As it comes</button><button type="button" data-v="0">Dry</button><button type="button" data-v="2">Wet</button><button type="button" data-v="1">Raining</button></div></div>
+  <p style="font:400 12px/1.5 Inter,system-ui,sans-serif;letter-spacing:0;color:var(--dim);max-width:560px;text-align:center;margin:16px 20px 0">Club music, all released as CC0: Funky House and Vengeance Electro by Of Far Different Nature, Black Diamond by Joth, The Techno Funk Man by Sonatema, Technomania101 by Fupi, Drum and Bass by bertsz, Sewer Nightclub by Section 31.</p>
 </div>
 <div id="mapbox"><canvas id="bigmap"></canvas><div id="mbar"><button type="button" id="mGo" disabled>Go to marker</button><button type="button" id="mMe">Find me</button><button type="button" id="mOut" aria-label="Zoom out">&minus;</button><button type="button" id="mIn" aria-label="Zoom in">+</button><button type="button" id="mX">Close</button><span id="mMsg"></span></div></div>
 <div id="stick"><i></i></div>
 <div id="goto"></div>
-<div id="tbar"><button class="tbtn" id="tR">Rain</button><button class="tbtn" id="tT">Time</button><button class="tbtn" id="tV">Cam</button><button class="tbtn" id="tG">Go to</button><button class="tbtn" id="tM">Map</button><button class="tbtn" id="tP">Menu</button></div>
+<div id="tbar"><button class="tbtn" id="tB">Bike</button><button class="tbtn" id="tR">Rain</button><button class="tbtn" id="tT">Time</button><button class="tbtn" id="tV">Cam</button><button class="tbtn" id="tG">Go to</button><button class="tbtn" id="tM">Map</button><button class="tbtn" id="tP">Menu</button></div>
 <button class="tbtn" id="tJ">Jump</button>
 
 <script type="importmap">

@@ -19,7 +19,7 @@ export function bend(pts, r) { const out = [pts[0]]; for (let i = 1; i < pts.len
 const BONES = ['root', 'spine', 'chest', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR', 'skirtF', 'skirtB'];
 // standing poses: [bone, x, y, z] in radians
 const POSE = {
-  stand: [['armL', .03, 0, .02], ['armR', .05, 0, -.02], ['foreL', .16, 0, .05], ['foreR', .2, 0, -.05], ['thighL', .02, 0, -.03], ['thighR', -.02, 0, .03]],
+  stand: [['armL', -.06, .12, -.03], ['armR', .02, -.12, .03], ['foreL', .28, 0, .05], ['foreR', .34, 0, -.05], ['handL', .10, 0, 0], ['handR', .10, 0, 0], ['head', -.03, 0, 0]],
   folded: [['armL', .62, 0, .06], ['armR', .48, 0, -.04], ['foreL', .10, -.12, 1.64], ['foreR', .10, .06, -1.52], ['handL', 0, 0, -.16], ['handR', 0, 0, -.12], ['thighL', 0, 0, -.08], ['thighR', 0, 0, .08], ['footL', 0, 0, .08], ['footR', 0, 0, -.08]],
   phone: [['armL', .05, 0, -.10], ['armR', .55, 0, .06], ['foreL', .15, 0, 0], ['foreR', 1.5, 0, -.35], ['head', -.28, 0, 0]],
   pocket: [['armL', -.10, 0, -.12], ['armR', -.10, 0, .12], ['foreL', .42, 0, .22], ['foreR', .42, 0, -.22], ['thighL', .05, 0, -.05], ['thighR', -.04, 0, .06]],
@@ -27,6 +27,7 @@ const POSE = {
   talk: [['armL', .05, 0, -.12], ['armR', .5, 0, .18], ['foreL', .3, 0, 0], ['foreR', 1.2, 0, -.1], ['head', 0, .3, 0]],
   strap: [['armR', 2.78, 0, .10], ['foreR', .30, 0, -.1], ['armL', -.04, 0, .04], ['foreL', .22, 0, .05], ['thighL', .03, 0, -.10], ['thighR', -.03, 0, .10], ['head', .06, .2, 0]],
   dance: [['foreL', .16, 0, .05], ['foreR', .2, 0, -.05]],
+  cycle: [['spine', -.24, 0, 0], ['chest', -.08, 0, 0], ['head', .24, 0, 0], ['armL', .74, 0, .10], ['armR', .74, 0, -.10], ['foreL', .62, 0, -.06], ['foreR', .62, 0, .06], ['handL', -.2, 0, 0], ['handR', -.2, 0, 0]],
   sit: [['thighL', 1.45, 0, -.12], ['thighR', 1.5, 0, .14], ['shinL', -1.35, 0, 0], ['shinR', -1.2, 0, 0], ['armL', .55, 0, -.12], ['armR', .5, 0, .12], ['foreL', .75, 0, .2], ['foreR', .85, 0, -.2], ['spine', .16, 0, 0]],
   ride: [['thighL', 1.5, 0, -.16], ['thighR', 1.5, 0, .16], ['shinL', -1.45, 0, 0], ['shinR', -1.45, 0, 0], ['armL', .33, 0, -.33], ['armR', .33, 0, .33], ['foreL', 1.20, 0, .2], ['foreR', 1.20, 0, -.2], ['spine', .12, 0, 0]],
   pillion: [['thighL', 1.35, 0, -.36], ['thighR', 1.35, 0, .36], ['shinL', -1.6, 0, 0], ['shinR', -1.6, 0, 0], ['armL', .46, 0, -.11], ['armR', .46, 0, .11], ['foreL', .98, 0, .47], ['foreR', .98, 0, -.47], ['spine', .08, 0, 0]],
@@ -63,9 +64,16 @@ export class Crowd {
     if (s < .98) for (const [n, x, y, z] of POSE[p.pose]) set(n, x * (1 - s), y * (1 - s), z * (1 - s));
     const R = p.rig; b.root.position.set(0, R.root, 0);
     if (s > .02) this.walk_(p, s);
-    else { if (p.pose === 'sit') b.root.position.y = .50; b.chest.rotation.x += br * .018; if (p.pose !== 'sit' && p.pose !== 'ride' && p.pose !== 'pillion') { b.root.rotation.z = sway * .018; b.thighL.rotation.z -= sway * .018; b.thighR.rotation.z -= sway * .018; }
+    else if (p.pose === 'cycle') { b.root.position.y = .97 - R.top; b.root.position.z = -.20; b.root.rotation.z = -(p.tilt || 0); for (const [n, o] of [['L', 0], ['R', Math.PI]]) { const th = p.phase + o, f = .16 + .165 * Math.sin(th), h = .97 - .30 - .165 * Math.cos(th) - R.ank * .85, d = Math.min(Math.hypot(f, h), (R.a + R.b) * .9985), hip = Math.atan2(f, h) + Math.acos(Math.min(1, (R.a * R.a + d * d - R.b * R.b) / (2 * R.a * d))), bend = Math.PI - Math.acos(Math.max(-1, (R.a * R.a + R.b * R.b - d * d) / (2 * R.a * R.b))); set('thigh' + n, hip, 0, n === 'L' ? -.03 : .03); set('shin' + n, -bend); set('foot' + n, bend - hip - .12 * Math.sin(th)); } }
+    else { if (p.pose === 'sit') b.root.position.y = .50; b.chest.rotation.x += br * .018; if (p.pose !== 'sit' && p.pose !== 'ride' && p.pose !== 'pillion') { this.weight_(p, t, sway); }
       if (p.pose === 'dance') { this.dance_(p); return; }
       b.head.rotation.y += Math.sin(t * .31 + p.seed * 7) * .28; if (p.pose === 'talk') b.foreR.rotation.x += Math.sin(t * 2.1 + p.seed) * .18; }
+  }
+  // nobody stands like a post: the weight is on one leg, that hip is up and out, the other knee is soft and its foot a little forward, and the shoulders tip back the other way. Every so often it changes over
+  weight_(p, t, sway) {
+    const b = p.b, R = p.rig, q = p.seed % 1, k = Math.sin(t * (.10 + q * .06) + p.seed * 5), side = Math.max(-1, Math.min(1, k * 5)), amt = (.55 + .45 * (p.seed * 3 % 1)) * (p.pose === 'talk' || p.pose === 'phone' ? .8 : 1), out = side * .034 * amt + sway * .006, drop = .010 + .012 * amt;
+    b.root.position.x = out; b.root.position.y = R.root - drop; b.root.rotation.z = side * .050 * amt; b.root.rotation.y += side * -.07 * amt; b.spine.rotation.z -= side * .050 * amt; b.chest.rotation.z -= side * .035 * amt; b.chest.rotation.x += SGN * -.045 * (.4 + q); b.chest.rotation.y += side * .05 * amt; b.head.rotation.z += side * .030 * amt; b.head.rotation.x += SGN * .03;
+    for (const n of ['L', 'R']) { const o = n === 'L' ? -1 : 1, rest = Math.max(0, -side * o) * amt, f = .02 * o * (q - .5) + rest * .10, wide = .098 + rest * .055, hipY = R.hip - drop + b.root.rotation.z * .092 * o, dx = o * (wide - .092) - out, h = Math.hypot(hipY, dx), d = Math.min(Math.hypot(f, h), (R.a + R.b) * .9985), a = Math.atan2(f, h) + Math.acos(Math.min(1, (R.a * R.a + d * d - R.b * R.b) / (2 * R.a * d))), e = Math.PI - Math.acos(Math.max(-1, (R.a * R.a + R.b * R.b - d * d) / (2 * R.a * R.b))), z = Math.atan2(dx, hipY); b['thigh' + n].rotation.set(SGN * a, 0, z - b.root.rotation.z); b['shin' + n].rotation.set(SGN * -e, 0, 0); b['foot' + n].rotation.set(SGN * (e - a), o * (.10 + rest * .30), -z); }
   }
   // on the beat: knees give, weight goes from foot to foot, and the arms do whatever this one thinks is dancing
   dance_(p) {
@@ -80,8 +88,8 @@ export class Crowd {
   // one step after another: each foot lands on the heel, stays where it is while the body passes over it, rolls off the toe and swings through
   walk_(p, k) {
     const b = p.b, R = p.rig, C = p.stride || WALK, duty = Math.min(.6, .84 * R.hip / .83 / C), S = duty * C, fast = Math.min(1, Math.max(0, C - 1.4)), sm = v => v * v * (3 - 2 * v), mix = (n, x, y, z) => { const r = b[n].rotation; r.x += (SGN * x - r.x) * k; r.y += (y - r.y) * k; r.z += (z - r.z) * k; };
-    const c2 = Math.cos((p.phase / TAU - duty / 2) * 2 * TAU), drop = (.030 - .016 * c2 + fast * .03) * k, side = Math.cos((p.phase / TAU - duty / 2) * TAU), q = (p.seed % 1), arm = .30 + q * .14 + fast * .25;
-    b.root.position.y = R.root - drop; b.root.position.x = -side * .016 * k; b.root.rotation.z += side * .022 * k; const down = R.hip - drop; let top = 0; const th = {};
+    const c2 = Math.cos((p.phase / TAU - duty / 2) * 2 * TAU), drop = (.030 - .016 * c2 + fast * .03) * k, side = Math.cos((p.phase / TAU - duty / 2) * TAU), q = (p.seed % 1), arm = .22 + q * .20 + fast * .25, slouch = .02 + (p.seed * 7 % 1) * .07, roll = .7 + (p.seed * 11 % 1) * .9;
+    b.root.position.y = R.root - drop; b.root.position.x = -side * .018 * roll * k; b.root.rotation.z += side * .030 * roll * k; b.spine.rotation.z -= side * .026 * roll * k; const down = R.hip - drop; let top = 0; const th = {};
     for (const n of ['L', 'R']) {
       const u = (((p.phase / TAU + (n === 'R' ? .5 : 0)) % 1) + 1) % 1; let f, y = 0, pitch = 0;
       if (u < duty) { const v = u / duty; f = S * (.5 - v); if (v < .16) pitch = .30 * (1 - v / .16); if (v > .62) { const w = sm((v - .62) / .38); pitch = -.62 * w; y = .115 * Math.sin(.62 * w) * 1.15; f += .035 * w; } }
@@ -89,8 +97,8 @@ export class Crowd {
       const h = down - y, d = Math.min(Math.hypot(f, h), (R.a + R.b) * .9985), hipA = Math.atan2(f, h) + Math.acos(Math.min(1, (R.a * R.a + d * d - R.b * R.b) / (2 * R.a * d))), bend = Math.PI - Math.acos(Math.max(-1, (R.a * R.a + R.b * R.b - d * d) / (2 * R.a * R.b)));
       mix('thigh' + n, hipA, 0, 0); mix('shin' + n, -bend, 0, 0); mix('foot' + n, pitch - hipA + bend, 0, 0); th[n] = f / (S / 2);
     }
-    const tw = (th.L - th.R) * .5; b.root.rotation.y = tw * .07 * k; b.chest.rotation.y -= tw * .16 * k; b.head.rotation.y += tw * .09 * k; b.chest.rotation.x += SGN * -(.03 + fast * .10) * k;
-    for (const n of ['L', 'R']) { const w = -th[n], o = n === 'L' ? 1 : -1; mix('arm' + n, w * arm - .02, 0, .03 * o); mix('fore' + n, .24 + Math.max(0, w) * .28 + fast * .8, 0, .10 * o); mix('hand' + n, .08, 0, 0); }
+    const tw = (th.L - th.R) * .5; b.root.rotation.y = tw * .07 * k; b.chest.rotation.y -= tw * .16 * k; b.head.rotation.y += tw * .09 * k; b.chest.rotation.x += SGN * -(slouch + fast * .10) * k; b.head.rotation.x += SGN * slouch * .7 * k;
+    for (const n of ['L', 'R']) { const w = -th[n], o = n === 'L' ? 1 : -1; const own = 1 + (n === 'L' ? .25 : -.25) * (q - .5) * 2; mix('arm' + n, w * arm * own - .04, .12 * o, -.02 * o); mix('fore' + n, .26 + Math.max(0, w) * .34 + fast * .8, 0, .06 * o); mix('hand' + n, .12 - w * .10, 0, 0); }
   }
   // long coats and skirts: the front panel goes with the leading leg, the back panel with the trailing one
   skirt_(p) { const b = p.b; if (!b.skirtF) return; const l = SGN * b.thighL.rotation.x, r = SGN * b.thighR.rotation.x, z = b.root.rotation.z; b.skirtF.rotation.set(SGN * Math.max(0, l, r) * .98, 0, -z); b.skirtB.rotation.set(SGN * Math.min(0, l, r) * 1.0, 0, -z); }
