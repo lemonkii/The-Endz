@@ -2,7 +2,8 @@
 // (assets/london/rooms.glb) stands behind a real front with a door that swings. Nobody is ever moved: you just walk in, and out again.
 import * as THREE from 'three';
 import { Phys } from './builder.js';
-import { HOLE, holed, roomed, lampLit, litBy } from './assets.js';
+import { HOLE, OPEN, holed, roomed, lampLit, litBy } from './assets.js';
+import { LITE } from './device.js';
 import { Near } from './flow.js';
 import { touch } from './life.js';
 import ROOMS from './data/rooms.js';
@@ -32,7 +33,7 @@ export function clearDoors(idle, rooms, phys) {
 }
 
 // ---- street shops. list: [x, z, angle, width, depth, kind], x z = the left end of the front as you look at it
-const NEAR = 13, FAR = 17, MOST = 3; // metres from the door at which a room is stood up and taken away again; how many at a time
+const NEAR = LITE ? 24 : 38, FAR = NEAR + 5, MOST = OPEN; // metres from the door at which a room is stood up and taken away again; how many at a time
 class Walls { // the street's own walls everywhere, except in the open rooms and their doorways
   constructor(out) { this.out = out; this.rooms = []; }
   open(s) { if (!s.walls) { const p = s.walls = new Phys(), R = s.R, add = (x0, y0, x1, y1, z0, z1) => { const [x, z] = s.to((x0 + x1) / 2, (y0 + y1) / 2); p.add(x, z, (x1 - x0) * s.sx, (y1 - y0) * s.sy, s.a, z0, z1, 'room'); }; p.base = () => FLOOR; for (const c of new Set([...this.out.near(s.dx, s.dz), ...this.out.near(...s.to(R.dx, -1.5)), ...this.out.near(...s.to(R.dx + R.dw, -1.5))])) if (c.hw < 1.3 && c.hd < 1.3 && c.y0 < 1.5) { const [u, v] = s.from(c.x, c.z); if (v < -.1 && v > -3 && u > -2 && u < R.W + 2) p.add(c.x, c.z, c.hw * 2, c.hd * 2, c.r, c.y0, c.y1, c.tag); } // posts and bins outside the door still count in the doorway
@@ -65,7 +66,7 @@ export class Shops {
   fixed() { if (this.still) return this.still; const v = new Set(Object.values(this.rooms).map(r => r.g)), L = this.still = [], B = new THREE.Box3(); this.scene.updateMatrixWorld(); const go = o => { if (v.has(o) || o.userData.moves || o.name === 'club') return; if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && o.geometry?.attributes.position && !Array.isArray(o.material)) { const m = holed(o.material); if (m !== o.material) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); L.push([o, o.material, m, B.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).clone()]); } } for (const c of o.children) go(c); }; go(this.scene); return L; }
   cut() { // only what stands where a room goes wears the cut-out shader
     const L = this.fixed(), want = new Set(); this.on.forEach(s => { if (!s.hits) { const B = new THREE.Box3(), v = new THREE.Vector3(); for (const [u, w] of [[-.5, -.5], [s.R.W + .5, -.5], [-.5, 4.8], [s.R.W + .5, 4.8]]) { const [x, z] = s.to(u, w); B.expandByPoint(v.set(x, -.5, z)); B.expandByPoint(v.set(x, 3, z)); } s.hits = L.filter(q => q[3].intersectsBox(B)); } for (const q of s.hits) want.add(q); });
-    for (const q of this.worn || []) if (!want.has(q)) q[0].material = q[1]; for (const q of want) q[0].material = q[2]; this.worn = want; for (let i = 0; i < 3; i++) { const s = this.on[i]; if (s) { HOLE.value[i].set(s.x, s.z, Math.cos(s.a), Math.sin(s.a)); HOLE.size[i].set(s.w, 4.25 * s.sy, 1); } else HOLE.size[i].z = 0; }
+    for (const q of this.worn || []) if (!want.has(q)) q[0].material = q[1]; for (const q of want) q[0].material = q[2]; this.worn = want; for (let i = 0; i < OPEN; i++) { const s = this.on[i]; if (s) { HOLE.value[i].set(s.x, s.z, Math.cos(s.a), Math.sin(s.a)); HOLE.size[i].set(s.w, 4.25 * s.sy, 1); } else HOLE.size[i].z = 0; }
   }
   // get the cut-out shader and the rooms' pictures onto the graphics card a little at a time, so nothing jumps when the first room opens
   warm(renderer, camera) { if (!renderer || this.ready) return; if (!this.made) { this.made = true; const g = new THREE.Group(), seen = new Set(); for (const [o, , m] of this.fixed()) if (!seen.has(m)) { seen.add(m); g.add(new THREE.Mesh(o.geometry, m)); } for (const r of Object.values(this.rooms)) r.g.traverse(o => { if (o.isMesh && !seen.has(o.material)) { seen.add(o.material); g.add(new THREE.Mesh(o.geometry, o.material)); } }); renderer.compile(g, camera, this.scene); return; } const t = this.maps.pop(); if (t) renderer.initTexture(t); else this.ready = true; }
@@ -75,7 +76,7 @@ export class Shops {
     if (this.world && this.world.phys !== this.shell) this.world.phys = this.shell; const c = cam || me; if (!c) return;
     if (this.held) { if (Math.hypot(c.x - this.held.dx, c.z - this.held.dz) > FAR) this.held = null; } // tests can hold one shop open
     for (const s of [...this.on]) if (s !== this.held && Math.hypot(c.x - s.dx, c.z - s.dz) > FAR) this.leave(s);
-    if ((this.wait -= dt) <= 0) { this.wait = .15; const L = []; for (const s of this.near.in(c.x, c.z, NEAR)) { const d = Math.hypot(c.x - s.dx, c.z - s.dz); if (d < NEAR && s.from(c.x, c.z)[1] < s.R.D + .5) L.push([s === this.in ? -9 : s === this.held ? -8 : d - (this.on.includes(s) ? .8 : 0), s]); } L.sort((a, b) => a[0] - b[0]); const best = []; for (const [, s] of L) if (best.length < MOST && !best.some(q => this.clash(q, s))) best.push(s); // the nearest few that can stand open together
+    if ((this.wait -= dt) <= 0) { this.wait = .05; const L = []; for (const s of this.near.in(c.x, c.z, NEAR)) { const d = Math.hypot(c.x - s.dx, c.z - s.dz); if (d < NEAR && s.from(c.x, c.z)[1] < s.R.D + .5) L.push([s === this.in ? -9 : s === this.held ? -8 : d - (this.on.includes(s) ? .8 : 0), s]); } L.sort((a, b) => a[0] - b[0]); const best = []; for (const [, s] of L) if (best.length < MOST && !best.some(q => this.clash(q, s))) best.push(s); // the nearest few that can stand open together
       const add = best.find(s => !this.on.includes(s)); if (add) { for (const q of [...this.on]) if (q !== this.in && !best.includes(q) && (this.clash(q, add) || this.on.length >= MOST)) this.leave(q); if (this.on.length < MOST && !this.on.some(q => this.clash(q, add))) this.enter(add); } } // one at a time, so no single frame has much to do
     let inn = null; for (const s of this.on) { const r = this.rooms[s.kind], d = me ? Math.hypot(me.x - s.dx, me.z - s.dz) : 9, w = d < 2.4 && me.y < 2 && me.y > -.6 ? 1 : 0; if (r.swing !== w) { r.swing = w ? Math.min(1, r.swing + dt * 3) : Math.max(0, r.swing - dt * 1.3); this.turn(r); } if (me && me.y < 2 && me.y > -.6) { const [u, v] = s.from(me.x, me.z); if (v > .1 && v < s.R.D + .1 && u > -.05 && u < s.R.W + .05) inn = s; } } this.in = inn;
   }

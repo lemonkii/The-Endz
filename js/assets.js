@@ -6,6 +6,8 @@ import { LITE, model } from './device.js';
 import { WET, WET_GLSL } from './wet.js';
 
 const BAKE = 0.5;
+export const OPEN = LITE ? 4 : 7; // how many shops can stand open round you at once
+const SLOTS = Array.from({ length: OPEN });
 // sheets named glow_* are painted at the brightness you see (lit shops, windows, far towers); this scales single ones
 export const GLOW = { glow_shop_fone: 0.34, glow_shop_grocer: 0.85, glow_vape_glass: 1.8, glow_laund_wall: 0.42, glow_washer: 0.5, glow_laund_sign: 0.85, glow_laund_sill: 0.7, glow_tower_a: 0.36, glow_tower_b: 0.36, glow_shop_pound: 0.6, glow_shop_offy: 0.6, lit_far: 1.6, lit_slab: 0.85, glow_train: 0.4, glow_train_r: 0.4, glow_train_r_face: 0.7 };
 // ambient light by direction, set per mood; shared by every asset material
@@ -26,7 +28,7 @@ const VERT = `attribute vec4 color; varying vec2 vUv; varying vec3 vL; varying f
 // texel-snapped sampling: hard "Closest" pixels up close (as in the tutorial), mipmaps far away so nothing shimmers
 // 'discard' only where it is needed: on some graphics cards a shader that merely contains one drops random square patches of solid walls
 const FRAG = `uniform sampler2D map; uniform float uCut; uniform float uGlow; uniform float uLit; uniform float uTint; uniform float uOwn; uniform float uTexel; uniform vec2 uSize; uniform vec3 fogColor; uniform float fogNear; uniform float fogFar;
-  varying vec2 vUv; varying vec3 vL; varying float vD; varying vec3 vWP; uniform vec4 uRoom; uniform vec2 uRoomS; uniform vec4 uHole[3]; uniform vec3 uHoleS[3];
+  varying vec2 vUv; varying vec3 vL; varying float vD; varying vec3 vWP; uniform vec4 uRoom; uniform vec2 uRoomS; uniform vec4 uHole[${OPEN}]; uniform vec3 uHoleS[${OPEN}];
   #ifdef WETTED
   ${WET_GLSL}
   #endif
@@ -36,7 +38,7 @@ const FRAG = `uniform sampler2D map; uniform float uCut; uniform float uGlow; un
         if (cb < .1) { float x = mix(ca, a, clamp((.1 - cb) / max(b - cb, .001), 0., 1.)); if (b > .1 && (x < 0. || x > uRoomS.x)) discard; } else if (ca < -.02 || ca > uRoomS.x + .02 || cb > uRoomS.y + .02) discard; }
     #endif
     #ifdef HOLED
-      for (int i = 0; i < 3; i++) if (uHoleS[i].z > .5 && vWP.y < 2.80) { vec2 h = vWP.xz - uHole[i].xy; float a = h.x * uHole[i].z - h.y * uHole[i].w, b = -h.x * uHole[i].w - h.y * uHole[i].z; if (a > .03 && a < uHoleS[i].x - .03 && b > -.03 && b < uHoleS[i].y - .03) { vec3 n = normalize(cross(dFdx(vWP), dFdy(vWP))); float na = n.x * uHole[i].z - n.z * uHole[i].w, nb = -n.x * uHole[i].w - n.z * uHole[i].z; if (!(vWP.y < .062 && n.y > .7 || gl_FrontFacing && (a < .7 && na < -.6 || a > uHoleS[i].x - .7 && na > .6 || b > uHoleS[i].y - .7 && nb > .6))) discard; } }
+      for (int i = 0; i < ${OPEN}; i++) if (uHoleS[i].z > .5 && vWP.y < 2.80) { vec2 h = vWP.xz - uHole[i].xy; float a = h.x * uHole[i].z - h.y * uHole[i].w, b = -h.x * uHole[i].w - h.y * uHole[i].z; if (a > .03 && a < uHoleS[i].x - .03 && b > -.03 && b < uHoleS[i].y - .03) { vec3 n = normalize(cross(dFdx(vWP), dFdy(vWP))); float na = n.x * uHole[i].z - n.z * uHole[i].w, nb = -n.x * uHole[i].w - n.z * uHole[i].z; if (!(vWP.y < .062 && n.y > .7 || gl_FrontFacing && (a < .7 && na < -.6 || a > uHoleS[i].x - .7 && na > .6 || b > uHoleS[i].y - .7 && nb > .6))) discard; } }
     #endif
     vec2 p = vUv * uSize, w = max(fwidth(p), vec2(1e-4)), seam = floor(p + 0.5), s = seam + clamp((p - seam) / w, -0.5, 0.5);
     vec4 t = textureGrad(map, mix(vUv, s / uSize, uTexel), dFdx(vUv), dFdy(vUv));
@@ -48,13 +50,13 @@ const FRAG = `uniform sampler2D map; uniform float uCut; uniform float uGlow; un
       if (uWet > .001) { vec3 gn = cross(dFdx(vWP), dFdy(vWP)); if (abs(gn.y) > .92 * length(gn)) c = wetGround(c, vWP, vD); }
     #endif
     c = mix(c, fogColor, smoothstep(fogNear, fogFar, vD)); gl_FragColor = vec4(c, uCut > 0.0 || uLit > 0.0 ? 1.0 : t.a); }`;
-export const HOLE = { value: [0, 1, 2].map(() => new THREE.Vector4()), size: [0, 1, 2].map(() => new THREE.Vector3()) }; // the open shops round you: x, z, cos, sin of its front; width, depth, on. Everything but the room itself is left out of that space
+export const HOLE = { value: SLOTS.map(() => new THREE.Vector4()), size: SLOTS.map(() => new THREE.Vector3()) }; // the open shops round you: x, z, cos, sin of its front; width, depth, on. Everything but the room itself is left out of that space
 // the same material with the shop you are in cut out of it; only the few meshes that touch that shop ever wear it
 const HOLED = new Map();
 export function holed(m) { if (!m.uniforms?.uHole || m.uniforms.uHoleS.value === NOHOLE) return m; if (!HOLED.has(m)) { const c = m.clone(); c.uniforms = m.uniforms; c.defines = { ...m.defines, HOLED: 1 }; c.plain = m; HOLED.set(m, c); } return HOLED.get(m); }
 export const TINT = {}; // per-place darkening of single sheets
 const GROUND = /^(road|slabs|flags_|cobbles|kerb|ground_|paint_hs|street_[ab]$|deck_tile|felt)/; // what the rain gets to
-const cache = new Map(), NOHOLE = [0, 1, 2].map(() => new THREE.Vector3());
+const cache = new Map(), NOHOLE = SLOTS.map(() => new THREE.Vector3());
 function material(src) {
   if (cache.has(src.name)) return cache.get(src.name);
   const map = src.map; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.anisotropy = LITE ? 2 : 4; map.generateMipmaps = true; map.needsUpdate = true;

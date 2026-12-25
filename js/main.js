@@ -244,6 +244,11 @@ const rainSeed = new Float32Array(RAIN_N * 3);
 for (let i = 0; i < RAIN_N; i++) { rainSeed[i * 3] = Math.random() * 50 - 25; rainSeed[i * 3 + 1] = Math.random() * 30; rainSeed[i * 3 + 2] = Math.random() * 50 - 25; }
 let damp = null; // puddles and lamp cones for the smaller places (London has its own)
 let raining = false, weather = 0; // 0 dry, 1 raining, 2 wet: it has just stopped
+// what the player picked (pause menu, or R): it then stays that way. null = as it comes, so the saved views may bring their own
+let sky_ = null; try { const v = localStorage.getItem('ends.ground'); if (v !== null && +v >= 0 && +v <= 2) sky_ = +v; } catch (e) { }
+function pickWeather(v) { sky_ = v; try { if (v === null) localStorage.removeItem('ends.ground'); else localStorage.setItem('ends.ground', v); } catch (e) { } if (v !== null) setWeather(v, true); showPick(); }
+function showPick() { for (const b of $('pGround').children) b.classList.toggle('on', b.dataset.v === String(sky_)); }
+const sceneWeather = v => setWeather(sky_ ?? v, true);
 function setWeather(v, now) { weather = v; raining = v === 1; rain.visible = raining; if (now) WET.uWet.value = v === 1 ? 1 : v === 2 ? .85 : 0; }
 function updateRain(dt, cx, cy, cz) {
   if (!raining || world.club?.deep) return; const roof = world.dry && (world.shops?.on.length || world.indoors?.(cx, cz, cy)); // none under a roof
@@ -294,26 +299,38 @@ function drawRadar(px, pz, yaw) {
   radar.fillStyle = '#111'; radar.beginPath(); radar.arc(nx, ny, 8, 0, 7); radar.fill();
   radar.fillStyle = '#fff'; radar.font = 'bold 11px Inter, Arial'; radar.textAlign = 'center'; radar.textBaseline = 'middle'; radar.fillText('N', nx, ny + 1);
 }
+// the big map: drag it, zoom with the wheel or two fingers, tap to put a marker down, then go there
+const MAP = { on: false, x: 0, z: 0, s: 1, mark: null, msg: '', drag: null, pts: new Map() };
+const mapFit = () => { const cv = $('bigmap'), W = Math.min(innerWidth - 24, 1100), H = Math.min(innerHeight - 96, 780); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } return [W, H]; };
+const mapLeast = () => { const [W, H] = mapFit(); return Math.min(W / mapCanvas.width, H / mapCanvas.height); };
+function mapKeep() { const [W, H] = mapFit(), MW = mapCanvas.width, MH = mapCanvas.height; MAP.s = Math.max(mapLeast(), Math.min(6, MAP.s)); const hw = W / 2 / MAP.s, hh = H / 2 / MAP.s, k = (v, o, M, h) => { const a = v + o; return (M < 2 * h ? M / 2 : Math.max(h, Math.min(M - h, a))) - o; }; MAP.x = k(MAP.x, mapCanvas.OX, MW, hw); MAP.z = k(MAP.z, mapCanvas.OZ, MH, hh); }
+const mapAt = (px, py) => { const [W, H] = mapFit(); return [MAP.x + (px - W / 2) / MAP.s, MAP.z + (py - H / 2) / MAP.s]; };
+function mapZoom(k, px, py) { const [x, z] = mapAt(px, py); MAP.s = Math.max(mapLeast(), Math.min(6, MAP.s * k)); const [W, H] = mapFit(); MAP.x = x - (px - W / 2) / MAP.s; MAP.z = z - (py - H / 2) / MAP.s; mapKeep(); }
+function openMap(on) {
+  if (on === showMap) return; showMap = on; $('mapbox').classList.toggle('on', on);
+  if (on) { sights(false); MAP.x = player.x; MAP.z = player.z; MAP.s = Math.max(mapLeast(), Math.min(innerWidth, 900) / 900); MAP.mark = null; MAP.msg = ''; mapKeep(); mapSay(); if (!touch) { picking = true; if (document.pointerLockElement) document.exitPointerLock(); } }
+  else { MAP.pts.clear(); MAP.drag = null; }
+}
+function mapSay() { $('mGo').disabled = !MAP.mark; $('mMsg').textContent = MAP.msg || (MAP.mark ? (world.streetAt?.(MAP.mark.x, MAP.mark.z) || world.zoneAt?.(MAP.mark.x, MAP.mark.z) || 'Marked') : 'Drag to move, ' + (touch ? 'pinch' : 'scroll') + ' to zoom, ' + (touch ? 'tap' : 'click') + ' to put a marker down'); }
+function mapPin(px, py) { let [x, z] = mapAt(px, py); for (const s of world.stops || []) if (Math.hypot(s.x - x, s.z - z) * MAP.s < 16) { x = s.x; z = s.z; } const q = world.safe ? world.safe(x, z) : null; MAP.mark = q && { x: q[0], z: q[1], y: q[2], yaw: q[3] }; MAP.msg = q ? '' : world.safe ? 'Nowhere to stand near there. Try a street.' : 'You can only walk here.'; mapSay(); }
+function mapGo() { const m = MAP.mark; if (!m) return; openMap(false); offBike(); world.leaveTube?.(); __ends.go(m.x, m.z, m.yaw, 0, m.y + .2); camera.fov = 62; camera.updateProjectionMatrix(); toast(world.streetAt?.(m.x, m.z) || world.zoneAt?.(m.x, m.z) || 'Here you are'); if (!touch) lock(); }
+{ const cv = $('bigmap'), spot = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) * cv.width / b.width, (e.clientY - b.top) * cv.height / b.height]; };
+  cv.addEventListener('pointerdown', e => { const p = spot(e); try { cv.setPointerCapture(e.pointerId); } catch (x) { } MAP.pts.set(e.pointerId, p); if (MAP.pts.size === 1) MAP.drag = { p, moved: 0 }; else if (MAP.drag) MAP.drag.moved = 99; e.preventDefault(); });
+  cv.addEventListener('pointermove', e => { const o = MAP.pts.get(e.pointerId); if (!o) return; const p = spot(e); if (MAP.pts.size === 1) { MAP.x -= (p[0] - o[0]) / MAP.s; MAP.z -= (p[1] - o[1]) / MAP.s; MAP.drag.moved += Math.hypot(p[0] - o[0], p[1] - o[1]); mapKeep(); }
+    else { const q = [...MAP.pts].find(([i]) => i !== e.pointerId)[1], d0 = Math.hypot(o[0] - q[0], o[1] - q[1]), d1 = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d0 > 8) mapZoom(d1 / d0, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); } MAP.pts.set(e.pointerId, p); });
+  const up = e => { const p = MAP.pts.get(e.pointerId); MAP.pts.delete(e.pointerId); if (p && !MAP.pts.size && MAP.drag && MAP.drag.moved < 7 && e.type === 'pointerup') mapPin(...p); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { e.preventDefault(); mapZoom(Math.exp(-e.deltaY * .0015), ...spot(e)); }, { passive: false });
+  $('mGo').addEventListener('click', mapGo); $('mMe').addEventListener('click', () => { MAP.x = player.x; MAP.z = player.z; mapKeep(); }); $('mIn').addEventListener('click', () => mapZoom(1.5, cv.width / 2, cv.height / 2)); $('mOut').addEventListener('click', () => mapZoom(1 / 1.5, cv.width / 2, cv.height / 2));
+  $('mX').addEventListener('click', () => { openMap(false); if (!touch) lock(); }); }
 function drawBigMap(px, pz, yaw) {
-  const cv = $('bigmap'), g = cv.getContext('2d');
-  const W = cv.width = Math.min(window.innerWidth - 40, 900), H = cv.height = Math.min(window.innerHeight - 40, 740);
-  const MW = world.mapCanvas ? mapCanvas.width : 680, MH = world.mapCanvas ? mapCanvas.height : 520;
-  // big real maps: show a 900 m window around the player instead of the whole canvas
-  const VW = Math.min(MW, 900), VH = Math.min(MH, 760), vx = world.mapCanvas ? Math.max(0, Math.min(MW - VW, px + mapCanvas.OX - VW / 2)) : 0, vz = world.mapCanvas ? Math.max(0, Math.min(MH - VH, pz + mapCanvas.OZ - VH / 2)) : 0;
-  const s = Math.min(W / VW, H / (VH + 0));
-  g.fillStyle = '#0e0e12'; g.fillRect(0, 0, W, H);
-  g.save(); g.translate((W - VW * s) / 2, (H - VH * s) / 2 + 10); g.scale(s, s); g.imageSmoothingEnabled = false;
-  g.beginPath(); g.rect(0, 0, VW, VH); g.clip(); g.translate(-vx, -vz); g.drawImage(mapCanvas, 0, 0);
-  g.font = 'bold 11px Inter, Arial'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,0.85)';
-  const seen = new Set();
-  if (world.labels) for (const l of world.labels) g.fillText(l.name.toUpperCase(), l.x + mapCanvas.OX, l.z + mapCanvas.OZ);
-  else { for (const b of world.blocks) { const key = b.zone + Math.round((b.x0 + b.x1) / 300); if (seen.has(key)) continue; seen.add(key); g.fillText(b.zone.toUpperCase(), (b.x0 + b.x1) / 2 + mapCanvas.OX, (b.z0 + b.z1) / 2 + mapCanvas.OZ); }
-    g.fillText('THE RIVER', 340, 175 + mapCanvas.OZ); }
-  g.translate(px + mapCanvas.OX, pz + mapCanvas.OZ); g.rotate(-yaw);
-  g.fillStyle = '#ffd200'; g.beginPath(); g.moveTo(0, -9); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill();
-  g.restore();
-  g.fillStyle = '#fff'; g.font = '600 13px Inter, Arial'; g.textAlign = 'left'; g.fillText(touch ? 'Tap to close' : 'M to close', 14, H - 14);
-  if (world.attribution) { g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillText(world.attribution, W - 14, H - 14); }
+  const cv = $('bigmap'), g = cv.getContext('2d'), [W, H] = mapFit(), s = MAP.s, X = x => W / 2 + (x - MAP.x) * s, Z = z => H / 2 + (z - MAP.z) * s; mapKeep();
+  g.fillStyle = '#0e0e12'; g.fillRect(0, 0, W, H); g.imageSmoothingEnabled = s < 1; g.drawImage(mapCanvas, X(-mapCanvas.OX), Z(-mapCanvas.OZ), mapCanvas.width * s, mapCanvas.height * s);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; const word = (t, x, y, c = 'rgba(255,255,255,.88)', f = 'bold 11px Inter, Arial') => { g.font = f; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.7)'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
+  if (world.labels) for (const l of world.labels) word(l.name.toUpperCase(), X(l.x), Z(l.z)); else { const seen = new Set(); for (const b of world.blocks) { const key = b.zone + Math.round((b.x0 + b.x1) / 300); if (seen.has(key)) continue; seen.add(key); word(b.zone.toUpperCase(), X((b.x0 + b.x1) / 2), Z((b.z0 + b.z1) / 2)); } }
+  for (const q of world.stops || []) { const x = X(q.x), y = Z(q.z); g.fillStyle = '#f4f0e6'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = q.c || '#d0312d'; g.stroke(); if (s > .55) word(q.name, x, y + 16, '#ffd9a0', '600 11px Inter, Arial'); }
+  if (MAP.mark) { const x = X(MAP.mark.x), y = Z(MAP.mark.z); g.fillStyle = '#ff5a3c'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 16, 8, Math.PI * .85, Math.PI * .15); g.lineTo(x, y); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y - 16, 3, 0, 7); g.fill(); }
+  g.save(); g.translate(X(px), Z(pz)); g.rotate(-yaw); g.fillStyle = '#ffd200'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 9); g.lineTo(0, 5); g.lineTo(-8, 9); g.closePath(); g.stroke(); g.fill(); g.restore();
+  if (world.attribution) { g.font = '11px Inter, Arial'; g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillText(world.attribution, W - 10, H - 12); }
 }
 
 // ---------------------------------------------------------------- audio
@@ -341,45 +358,50 @@ addEventListener('keydown', e => {
   if (!started || halted) return;
   keys[e.code] = true;
   if (e.code === 'KeyE') { MODES[0].msaa = MODES[0].msaa ? 0 : 4; resize(); toast(MODES[0].msaa ? 'Smooth edges' : 'Hard edges'); }
-  const shot = /^Digit[1-9]$/.test(e.code) && world && world.refs ? Object.keys(world.refs)[+e.code[5] - 1 + (e.shiftKey ? 9 : 0)] : null; // the video's own camera spots, until you move
-  if (shot && started && shot.length > 1) { const r = world.refs[shot], w = r.walk; camera.fov = 62; camera.updateProjectionMatrix(); if (r.weather !== undefined) setWeather(r.weather, true); if (r.mood) __ends.mood(r.mood); __ends.go(w[0], w[1], w[3], w[4], w[2]); if (world.stage) world.stage(shot); toast(shot[0].toUpperCase() + shot.slice(1)); } // a sight: you stand there
-  else if (shot && started) { lastShot = shot; setWeather(0, true); const r = world.refs[shot]; if (r.mood) __ends.mood(r.mood); if (world.stage) world.stage(shot); __ends.view(...r.pos, r.yaw, r.fov, r.pitch); toast('Video shot ' + shot); }
+  const shot = /^Digit[1-9]$/.test(e.code) && !e.repeat && world && world.refs && !(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD) ? Object.keys(world.refs)[+e.code[5] - 1 + (e.shiftKey ? 9 : 0)] : null; // the video's own camera spots, until you move
+  if (shot && started && shot.length > 1) { const r = world.refs[shot], w = r.walk; camera.fov = 62; camera.updateProjectionMatrix(); if (r.weather !== undefined) sceneWeather(r.weather); if (r.mood) __ends.mood(r.mood); __ends.go(w[0], w[1], w[3], w[4], w[2]); if (world.stage) world.stage(shot); toast(shot[0].toUpperCase() + shot.slice(1)); } // a sight: you stand there
+  else if (shot && started) { lastShot = shot; sceneWeather(0); const r = world.refs[shot]; if (r.mood) __ends.mood(r.mood); if (world.stage) world.stage(shot); __ends.view(...r.pos, r.yaw, r.fov, r.pitch); toast('Video shot ' + shot); }
   if (freeCam && world && world.refs && /^(Key[WASD]|Arrow|Space)/.test(e.code)) { const p = camera.position; const w = (world.refs[lastShot] || {}).walk || [Math.max(-12.5, p.x), p.z]; __ends.go(w[0], w[1], w[3] ?? camera.rotation.y, w[4] ?? camera.rotation.x, w[2] ?? 0.3); camera.fov = 62; camera.updateProjectionMatrix(); }
   if (e.code === 'KeyF' && !freeCam && !e.repeat) talk.press(player, peds.list, raining);
   if (e.code === 'KeyV') { thirdPerson = !thirdPerson; toast(thirdPerson ? 'Third person' : 'First person'); }
-  if (e.code === 'Escape' && picking) { picking = false; pause(true); }
+  if (e.code === 'Escape' && picking) { picking = false; if (showMap) { openMap(false); lock(); } else pause(true); }
   if (e.code === 'KeyG' && !e.repeat && !touch) { if ($('goto').classList.contains('on')) { sights(false); lock(); } else { sights(true); if ($('goto').children.length) { picking = true; if (document.pointerLockElement) document.exitPointerLock(); } } }
   if (e.code === 'KeyT') { presetIdx = (presetIdx + 1) % ORDER.length; applyPreset(); }
-  if (e.code === 'KeyR') { setWeather((weather + 1) % 3); toast(['Drying up', 'Rain', 'Rain\'s stopped'][weather]); }
+  if (e.code === 'KeyR') { setWeather((weather + 1) % 3); sky_ = weather; try { localStorage.setItem('ends.ground', weather); } catch (e) { } showPick(); toast(['Drying up', 'Rain', 'Rain\'s stopped'][weather]); }
   if (e.code === 'KeyP') { resIdx = (resIdx + 1) % MODES.length; resize(); toast(MODES[resIdx].name); }
   if (e.code === 'KeyJ') { wobble = (wobble + 1) % 3; resize(); toast(['Vertex wobble off', 'Vertex wobble on', 'Vertex wobble heavy'][wobble]); }
-  if (e.code === 'KeyM') { showMap = !showMap; $('bigmap').style.display = showMap ? 'block' : 'none'; }
+  if (e.code === 'KeyM' && !e.repeat) { const to = !showMap; openMap(to); if (!to && !touch) lock(); }
+  if (e.code === 'KeyB' && !e.repeat && !freeCam) bikeKey();
   if (e.code === 'KeyH') { hudOn = !hudOn; document.body.classList.toggle('nohud', !hudOn); }
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) { picking = false; sights(false); pause(false); } else if (started && !touch && !picking) pause(true); }); let picking = false; // the list of places is open and wants the mouse
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) { mouse.skip = 2; mouse.avg = 0; picking = false; sights(false); pause(false); } else if (started && !touch && !picking) pause(true); }); let picking = false; // the list of places is open and wants the mouse
+// Browsers now and then report one huge jump of the mouse that never happened (often right after the pointer is locked): those are thrown away, so the view never snaps round by itself
+const mouse = { skip: 0, avg: 0, dropped: 0 };
 addEventListener('mousemove', e => {
   if (!locked) return;
+  const m = Math.hypot(e.movementX, e.movementY); if (mouse.skip > 0) { mouse.skip--; return; }
+  const odd = m > 160 && m > 5 * (mouse.avg + 10); mouse.avg += (Math.min(m, 400) - mouse.avg) * .25; if (odd) { mouse.dropped++; return; } // a real flick builds up over several reports
   player.yaw -= e.movementX * 0.0022; player.pitch -= e.movementY * 0.0022;
   player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch));
 });
 const letGo = () => { for (const k in keys) keys[k] = false; stick.id = look.id = null; stick.dx = stick.dy = 0; showStick(); };
-function pause(on) { halted = on; $('paused').style.display = on ? 'flex' : 'none'; if (on) { showMap = false; $('bigmap').style.display = 'none'; $('goto').classList.remove('on'); letGo(); hush(); } else if (started) startAudio(); }
+function pause(on) { halted = on; $('paused').style.display = on ? 'flex' : 'none'; if (on) { openMap(false); $('goto').classList.remove('on'); letGo(); hush(); } else if (started) startAudio(); }
 // the browser may say no for a second after Esc: ask once more, and until it says yes the pause screen stays up, so you are never stuck
 let lockTry = 0;
 function lock(again = true) { const no = () => { if (!started || locked || touch) return; pause(true); clearTimeout(lockTry); if (again) lockTry = setTimeout(() => { if (started && halted && !locked) lock(false); }, 1300); }; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(no); } catch (e) { no(); } }
 document.addEventListener('pointerlockerror', () => { if (started && !locked && !touch) pause(true); });
 function carryOn() { document.activeElement?.blur?.(); if (touch) pause(false); else { startAudio(); lock(); } }
 // back to the title screen. The place you are in stays loaded, so you can carry on; another place loads from scratch
-function mainMenu() { clearTimeout(lockTry); picking = false; $('goto').classList.remove('on'); started = false; halted = false; letGo(); hush(); showMap = false; $('bigmap').style.display = 'none'; $('paused').style.display = 'none'; document.body.classList.remove('playing'); $('start').style.display = 'flex'; $('go').textContent = 'Carry on'; status(''); if (document.pointerLockElement) document.exitPointerLock(); $('go').focus({ preventScroll: true }); }
+function mainMenu() { clearTimeout(lockTry); picking = false; $('goto').classList.remove('on'); started = false; halted = false; letGo(); hush(); openMap(false); $('paused').style.display = 'none'; document.body.classList.remove('playing'); $('start').style.display = 'flex'; $('go').textContent = 'Carry on'; status(''); if (document.pointerLockElement) document.exitPointerLock(); $('go').focus({ preventScroll: true }); }
 // touch: left half = move stick, right half = look
 let touch = TOUCH; document.body.classList.toggle('touch', touch); const stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, look = { id: null, x: 0, y: 0 };
 addEventListener('touchstart', e => {
   touch = true; document.body.classList.add('touch'); if (!started || halted) return;
   for (const t of e.changedTouches) {
-    if (t.target.closest && t.target.closest('button,input,#paused,#start,#bigmap,#goto')) continue;
+    if (t.target.closest && t.target.closest('button,input,#paused,#start,#mapbox,#goto')) continue;
     if (t.clientX < innerWidth / 2 && stick.id === null) { stick.id = t.identifier; stick.x = t.clientX; stick.y = t.clientY; stick.dx = stick.dy = 0; showStick(); }
     else if (look.id === null) { look.id = t.identifier; look.x = t.clientX; look.y = t.clientY; }
   }
@@ -393,9 +415,8 @@ addEventListener('touchmove', e => {
 for (const n of ['touchend', 'touchcancel']) addEventListener(n, e => { for (const t of e.changedTouches) { if (t.identifier === stick.id) { stick.id = null; stick.dx = stick.dy = 0; showStick(); } if (t.identifier === look.id) look.id = null; } });
 // the walking stick shows where your thumb went down
 function showStick() { const s = $('stick'), on = stick.id !== null; s.classList.toggle('on', on); if (!on) return; s.style.left = stick.x + 'px'; s.style.top = stick.y + 'px'; const l = Math.max(1, Math.hypot(stick.dx, stick.dy)); s.firstElementChild.style.transform = `translate(${stick.dx / l * 34}px,${stick.dy / l * 34}px)`; }
-const closeMap = () => { showMap = false; $('bigmap').style.display = 'none'; }; $('bigmap').addEventListener('click', closeMap);
 // the saved views, for those without number keys
-function sights(on) { const el = $('goto'); if (on && !el.children.length) for (const k of Object.keys(world.refs || {})) { const b = document.createElement('button'); b.type = 'button'; b.textContent = k.length > 1 ? k[0].toUpperCase() + k.slice(1) : VIEWS[k] || 'View ' + k; b.addEventListener('click', () => { sights(false); const r = world.refs[k], w = r.walk || [r.pos[0], r.pos[2], .3, r.yaw, r.pitch]; if (k.length < 2) setWeather(0, true); else if (r.weather !== undefined) setWeather(r.weather, true); if (r.mood) __ends.mood(r.mood); camera.fov = 62; camera.updateProjectionMatrix(); if (world.stage) world.stage(k); __ends.go(w[0], w[1], w[3] ?? r.yaw, w[4] ?? 0, w[2] ?? .3); toast(b.textContent); if (!touch) lock(); }); el.appendChild(b); } el.classList.toggle('on', on); }
+function sights(on) { const el = $('goto'); if (on && !el.children.length) for (const k of Object.keys(world.refs || {})) { const b = document.createElement('button'); b.type = 'button'; b.textContent = k.length > 1 ? k[0].toUpperCase() + k.slice(1) : VIEWS[k] || 'View ' + k; b.addEventListener('click', () => { sights(false); const r = world.refs[k], w = r.walk || [r.pos[0], r.pos[2], .3, r.yaw, r.pitch]; if (k.length < 2) sceneWeather(0); else if (r.weather !== undefined) sceneWeather(r.weather); if (r.mood) __ends.mood(r.mood); camera.fov = 62; camera.updateProjectionMatrix(); if (world.stage) world.stage(k); __ends.go(w[0], w[1], w[3] ?? r.yaw, w[4] ?? 0, w[2] ?? .3); toast(b.textContent); if (!touch) lock(); }); el.appendChild(b); } el.classList.toggle('on', on); }
 const VIEWS = { A: 'Estate parade', B: 'Under the canopy', C: 'Electronics shop', D: 'Garage court', E: 'Barber and chip shop', F: 'Back alley', G: 'Clothes bank', H: 'Launderette', K: 'High street', M: 'Club queue', J: 'Terraces and arches', I: 'Rooftop', P: 'Cathedral alley', O: 'Rooftop with water tank', N: 'Roof bar', Q: 'River walk', L: 'Docks' };
 $('tG').addEventListener('click', () => { if (started && !halted) sights(!$('goto').classList.contains('on')); });
 for (const [id, code] of [['tV', 'KeyV'], ['tT', 'KeyT'], ['tR', 'KeyR'], ['tJ', 'Space'], ['tM', 'KeyM'], ['tF', 'KeyF']]) {
@@ -404,13 +425,14 @@ for (const [id, code] of [['tV', 'KeyV'], ['tT', 'KeyT'], ['tR', 'KeyR'], ['tJ',
 }
 
 // ---------------------------------------------------------------- player movement
+function offBike() { } function bikeKey() { }
 let world, peds, traffic, train;
 const camTarget = new THREE.Vector3();
+let eyeOff = 0, camSide = .45; // what the eye still lags behind the feet after a step up or down
 let bobT = 0, stepAcc = 0, wasGrounded = true, camDist = 3.4;
 function updatePlayer(dt) {
   const fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - stick.dy;
   const strafe = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.dx;
-  if (keys.KeyQ) player.yaw += dt * 2; if (keys.KeyE) player.yaw -= dt * 2;
   const run = keys.ShiftLeft || keys.ShiftRight || Math.hypot(stick.dx, stick.dy) > 0.95;
   const sp = run ? 6.6 : 3.1;
   const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
@@ -437,6 +459,7 @@ function updatePlayer(dt) {
   else if (ny > g + 0.02) player.grounded = player.grounded && ny - g < 0.25 && player.vy <= 0 ? (ny = g, true) : false;
   const ceil = world.phys.ceiling(p.x, p.z, ny);
   if (ny + 1.8 > ceil) { ny = Math.min(ny, ceil - 1.8); player.vy = Math.min(player.vy, 0); }
+  if (player.grounded && Math.abs(ny - player.y) < .6) eyeOff += player.y - ny; eyeOff *= Math.exp(-dt * 13); if (Math.abs(eyeOff) > .6) eyeOff = 0;
   const moved = Math.hypot(p.x - player.x, p.z - player.z);
   player.x = p.x; player.z = p.z; player.y = ny;
   { const b = (world.boundsAt && world.boundsAt(player.x)) || world.bounds || [-309, 309, -319, 134]; player.x = Math.max(b[0], Math.min(b[1], player.x)); player.z = Math.max(b[2], Math.min(b[3], player.z)); }
@@ -448,19 +471,22 @@ function updatePlayer(dt) {
   pp.swing = Math.min(1, speed / 1.4) * (player.grounded ? 1 : 0.2); pp.stride = run ? 4.1 : 2.7; pp.phase += dt * speed * Math.PI * 2 / pp.stride;
   return speed;
 }
+// posts, trunks and lamps are too thin to push the camera about: it used to jump forward at every one you passed
+const camSolid = (x, y, z) => { for (const c of world.phys.near(x, z)) { if (y < c.y0 || y > c.y1 || c.hw < .4 && c.hd < .4) continue; const [a, b] = world.phys.local(c, x, z); if (Math.abs(a) <= c.hw && Math.abs(b) <= c.hd) return true; } return false; };
 function updateCamera(dt, speed) { if (freeCam) return;
   if (!thirdPerson) {
     const bob = -Math.cos(bobT) * 0.017 * Math.min(1, speed / 3);
-    camera.position.set(player.x, player.y + 1.62 + bob, player.z);
+    camera.position.set(player.x, player.y + 1.62 + bob + eyeOff, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
   } else {
-    camTarget.set(player.x, player.y + 1.55, player.z);
+    camTarget.set(player.x, player.y + 1.55 + eyeOff, player.z);
     const dir = new THREE.Vector3(Math.sin(player.yaw) * Math.cos(player.pitch), -Math.sin(player.pitch), Math.cos(player.yaw) * Math.cos(player.pitch));
-    let want = 3.6; const low = player.y < -.3 && world.club?.in; // down in the club the floor is not at street level
-    for (let d = 0.5; d <= 3.6; d += 0.25) { const x = camTarget.x + dir.x * d, y = camTarget.y + dir.y * d + 0.3, z = camTarget.z + dir.z * d; if (world.phys.solidAt(x, y, z) || y < (low ? world.phys.ground(x, z, y) + .2 : 0.3)) { want = Math.max(0.6, d - 0.4); break; } }
-    if (want < camDist && (low || world.phys.solidAt(camTarget.x + dir.x * camDist, camTarget.y + dir.y * camDist + .3, camTarget.z + dir.z * camDist))) camDist = want; else camDist += (want - camDist) * Math.min(1, dt * (want < camDist ? 14 : 3)); // never behind a wall, even for a moment
-    let side = .45; const cx = camTarget.x + dir.x * camDist, cy = camTarget.y + dir.y * camDist + .3, cz = camTarget.z + dir.z * camDist; while (side > 0 && world.phys.solidAt(cx + Math.cos(player.yaw) * (side + .12), cy, cz - Math.sin(player.yaw) * (side + .12))) side = Math.max(0, side - .15); // over the shoulder, unless there is a wall there
-    camera.position.set(camTarget.x + dir.x * camDist + Math.cos(player.yaw) * side, Math.max(low ? -9 : 0.4, camTarget.y + dir.y * camDist + 0.3), camTarget.z + dir.z * camDist - Math.sin(player.yaw) * side);
+    let want = 3.6; const low = player.y < -.3 && world.phys.ground(player.x, player.z, player.y) < -.3; // below street level the floor is not at 0
+    for (let d = .3; d <= 3.6; d += .1) { const x = camTarget.x + dir.x * d, y = camTarget.y + dir.y * d + .3 * Math.min(1, d), z = camTarget.z + dir.z * d; if (camSolid(x, y, z) || y < (low ? world.phys.ground(x, z, y) + .2 : 0.3)) { want = Math.max(.5, d - .3); break; } }
+    camDist = want < camDist ? want : camDist + (want - camDist) * Math.min(1, dt * 4); // never behind a wall, even for a moment; glides back out
+    let side = .45; const cx = camTarget.x + dir.x * camDist, cy = camTarget.y + dir.y * camDist + .3 * Math.min(1, camDist), cz = camTarget.z + dir.z * camDist; while (side > 0 && camSolid(cx + Math.cos(player.yaw) * (side + .12), cy, cz - Math.sin(player.yaw) * (side + .12))) side = Math.max(0, side - .05); // over the shoulder, unless there is a wall there
+    camSide = side < camSide ? side : camSide + (side - camSide) * Math.min(1, dt * 5);
+    camera.position.set(cx + Math.cos(player.yaw) * camSide, Math.max(low ? -40 : 0.4, cy), cz - Math.sin(player.yaw) * camSide);
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
   }
 }
@@ -517,7 +543,7 @@ function loop(now) {
 function tick(dt) {
   t += dt;
   { const n = performance.now(); fpsAcc += Math.min(2, (n - fpsAt) / 1000); fpsAt = n; } fpsN++; if (fpsAcc > 0.5) { $('fps').textContent = Math.round(fpsN / fpsAcc) + ' fps'; fpsAcc = 0; fpsN = 0; }
-  const active = started && !halted && (locked || touch || debugActive);
+  const active = started && !halted && !showMap && (locked || touch || debugActive);
   peds.player.visible = thirdPerson;
   $('cross').style.visibility = thirdPerson ? 'hidden' : 'visible';
   const speed = active ? updatePlayer(dt) : 0;
@@ -565,7 +591,7 @@ async function boot() {
     } else { peds = new Peds(scene, world, 80); traffic = new Traffic(scene, world); }
     if (!train) train = world.trainPath ? new PathTrain(scene, world.trainPath, world.trainY) : new Train(scene);
     drawMapBase(world);
-    if (world.lampList) damp = { wet: new Wet(world.phys), cones: new Cones(scene), on: true }; else if (world.fuel) setWeather(2, true); // London has just had a shower
+    if (world.lampList) damp = { wet: new Wet(world.phys), cones: new Cones(scene), on: true }; else if (world.fuel) sceneWeather(2); showPick(); if (sky_ !== null) setWeather(sky_, true); // London has just had a shower
     resize(); applyPreset(); $('toast').classList.remove('on');
     addEventListener('resize', resize);
     requestAnimationFrame(loop);
@@ -588,13 +614,14 @@ $('go').addEventListener('click', e => {
   if (e.pointerType === 'touch') { touch = true; document.body.classList.add('touch'); }
   started = true; $('start').style.display = 'none'; document.body.classList.add('playing'); pause(false); if (!touch) lock(); else if (!shown) { shown = true; toast('Left thumb walks, right thumb looks'); toastT = 4; }
 }); let shown = false;
-$('paused').addEventListener('click', e => { if (!e.target.closest('button,input,label')) carryOn(); });
+$('paused').addEventListener('click', e => { if (!e.target.closest('button,input,label,.prow')) carryOn(); });
+for (const b of $('pGround').children) b.addEventListener('click', () => pickWeather(b.dataset.v === 'null' ? null : +b.dataset.v));
 $('pGo').addEventListener('click', carryOn); $('pMenu').addEventListener('click', mainMenu); $('tP').addEventListener('click', () => { if (started) pause(true); });
 for (const [id, k] of [['vSteps', 'steps'], ['vCity', 'city']]) { const el = $(id); el.value = Math.round(vol[k] * 100); el.addEventListener('input', () => { vol[k] = el.value / 100; if (audio.snd) audio.snd.setVol(k, vol[k]); try { localStorage.setItem('ends.vol', JSON.stringify(vol)); } catch (e) { } }); }
 // tiny console hook for poking around: __ends.go(x, z, yaw)
 window.__ends = { renderer, scene, audio, hear: HEAR, menu: mainMenu, state: () => ({ started, halted, locked, touch }),
-  player, go(x, z, yaw = player.yaw, pitch = 0, y = 0.3) { freeCam = false; player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; player.y = world.phys.ground(x, z, y); player.vy = 0; player.vx = 0; player.vz = 0; },
-  tp(v) { thirdPerson = v; }, time(i) { presetIdx = i; applyPreset(); }, mood(n) { const i = ORDER.indexOf(n); if (i >= 0 && i !== presetIdx) { presetIdx = i; applyPreset(); } }, rain(v) { setWeather(v ? 1 : 0, true); }, wet(v) { setWeather(v ? 2 : 0, true); },
+  player, go(x, z, yaw = player.yaw, pitch = 0, y = 0.3) { freeCam = false; player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; player.y = world.phys.ground(x, z, y); player.vy = 0; player.vx = 0; player.vz = 0; eyeOff = 0; },
+  mouse, tp(v) { thirdPerson = v; }, time(i) { presetIdx = i; applyPreset(); }, mood(n) { const i = ORDER.indexOf(n); if (i >= 0 && i !== presetIdx) { presetIdx = i; applyPreset(); } }, rain(v) { setWeather(v ? 1 : 0, true); }, wet(v) { setWeather(v ? 2 : 0, true); },
   info() { return { ...lastInfo, geos: renderer.info.memory.geometries, zone: zoneName, meshes: scene.children.length }; },
   key(code, down) { keys[code] = down; },
   grab() { const b = new Uint16Array(rt.width * rt.height * 4); renderer.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, b); return { w: rt.width, h: rt.height, b }; },

@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#07060b">
 <title>The Ends</title>
-<meta name="claude:search" content="A walkable 3D London after dark in a PS2-era style. The real streets of Bermondsey, Southwark and the City from OpenStreetMap, with a council estate, shops you can walk into, a high street with a pub and club queue, railway arches with trains, rooftops, a roof bar, a cathedral alley, a river walk and the docks. Tower Bridge, the Shard, the Gherkin, St Paul\'s, Big Ben and the London Eye stand along the river. People, cars and red buses. First or third person, time of day, drizzle, a map and saved views on the number keys. Three smaller places, The River, The Streets and The Estate, load on their own.">
+<meta name="claude:search" content="A walkable 3D London after dark in a PS2-era style. The real streets of Bermondsey, Southwark and the City from OpenStreetMap, with a council estate, shops you can walk into, a high street with a pub and club queue, railway arches with trains, rooftops, a roof bar, a cathedral alley, a river walk and the docks. Tower Bridge, the Shard, the Gherkin, St Paul\'s, Big Ben and the London Eye stand along the river. People, cars and red buses. First or third person, time of day, drizzle, a map and saved views on the number keys.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
@@ -64,7 +64,10 @@ body.playing.nohud .hud{display:none}
 #paused button:focus-visible,#paused input:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #paused label{display:grid;grid-template-columns:96px 190px;gap:12px;align-items:center;font-size:13px;color:var(--dim);min-height:34px;cursor:default}
 #paused input{width:100%;accent-color:var(--sodium);cursor:pointer;touch-action:pan-x}
-#bigmap{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:7;display:none;box-shadow:0 0 0 2px #000,8px 8px 0 rgba(0,0,0,.6);image-rendering:pixelated}
+#mapbox{position:fixed;inset:0;z-index:7;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:rgba(5,4,8,.55)}#mapbox.on{display:flex}
+#bigmap{box-shadow:0 0 0 2px #000,8px 8px 0 rgba(0,0,0,.6);touch-action:none;cursor:grab;max-width:100%}#bigmap:active{cursor:grabbing}
+#mbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;max-width:calc(100% - 20px)}#mbar button{font:600 14px Inter,system-ui,sans-serif;min-height:42px;min-width:42px;padding:0 14px;color:var(--ink);background:rgba(7,6,11,.85);border:1px solid rgba(242,238,230,.45);cursor:pointer}#mbar #mGo{background:var(--sodium);border-color:var(--sodium);color:#140c02}#mbar button:disabled{opacity:.4;cursor:default}#mbar button:focus-visible{outline:3px solid #fff;outline-offset:2px}#mMsg{font-size:13px;color:var(--ink);flex:0 1 auto;padding:0 6px;text-shadow:0 1px 3px #000}
+#pGround{display:flex;flex-wrap:wrap;gap:6px}#paused #pGround button{font:600 12px Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none;min-height:36px;padding:0 12px}#paused #pGround button.on{background:var(--ink);color:#140c02}.prow{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;font-size:13px;color:var(--dim);margin-top:8px}
 .tbtn{display:none}
 :root{--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px)}
 .touchonly{display:none}body.touch .touchonly{display:block}body.touch .keys{display:none}
@@ -102,12 +105,13 @@ body.touch.playing #radar{width:104px;height:104px;left:calc(10px + var(--sl));t
       <b>Shift · Space</b><span>run · jump</span>
       <b>Shop doors</b><span>walk into one to go inside</span>
       <b>1–9</b><span>saved views and sights</span>
-      <b>Shift + 1–9</b><span>nine more views in London</span>
+      <b>Shift + 1–9</b><span>nine more views</span>
       <b>F</b><span>talk to people and shopkeepers</span>
       <b>V</b><span>first / third person</span>
       <b>T · R</b><span>time of day · rain, wet, dry</span>
-      <b>M · G</b><span>map · list of places to go to</span>
-      <b>Esc</b><span>pause, sound levels, main menu</span>
+      <b>M</b><span>map: drag, zoom, put a marker down, go there</span>
+      <b>G</b><span>list of places to go to</span>
+      <b>Esc</b><span>pause, wet or dry ground, sound, menu</span>
       <b>E</b><span>hard / smooth edges</span>
       <b>P · J · H</b><span>look (clean / 480p / 360p) · wobble · hide HUD</span>
     </div>
@@ -128,8 +132,9 @@ body.touch.playing #radar{width:104px;height:104px;left:calc(10px + var(--sl));t
   <div class="pbtns"><button id="pGo" type="button">Carry on</button><button id="pMenu" type="button">Main menu</button></div>
   <label for="vSteps">Footsteps<input id="vSteps" type="range" min="0" max="150" value="100"></label>
   <label for="vCity">City sounds<input id="vCity" type="range" min="0" max="150" value="100"></label>
+  <div class="prow"><span>Ground</span><div id="pGround"><button type="button" data-v="null">As it comes</button><button type="button" data-v="0">Dry</button><button type="button" data-v="2">Wet</button><button type="button" data-v="1">Raining</button></div></div>
 </div>
-<canvas id="bigmap"></canvas>
+<div id="mapbox"><canvas id="bigmap"></canvas><div id="mbar"><button type="button" id="mGo" disabled>Go to marker</button><button type="button" id="mMe">Find me</button><button type="button" id="mOut" aria-label="Zoom out">&minus;</button><button type="button" id="mIn" aria-label="Zoom in">+</button><button type="button" id="mX">Close</button><span id="mMsg"></span></div></div>
 <div id="stick"><i></i></div>
 <div id="goto"></div>
 <div id="tbar"><button class="tbtn" id="tR">Rain</button><button class="tbtn" id="tT">Time</button><button class="tbtn" id="tV">Cam</button><button class="tbtn" id="tG">Go to</button><button class="tbtn" id="tM">Map</button><button class="tbtn" id="tP">Menu</button></div>
@@ -144,12 +149,8 @@ import { CITIES } from './js/cities.js';
 document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
 const $ = i => document.getElementById(i), go = $('go'), load = id => { window.__city = id; go.textContent = 'Loading…'; $('loadmsg').textContent = 'Loading…'; for (const b of $('cities').children) b.disabled = true; import('./js/main.js').catch(e => { $('loadmsg').textContent = 'Something broke: ' + e.message; }); };
 let kept = null; try { kept = sessionStorage.getItem('ends.place'); sessionStorage.removeItem('ends.place'); } catch (e) { } // the place picked in the menu, in case the address loses it
-const want = kept || location.hash.slice(1) || new URLSearchParams(location.search).get('city');
-if (CITIES.some(c => c.id === want && !c.soon)) load(want);
-else {
-  go.textContent = 'Pick a place'; $('loadmsg').textContent = ''; $('kicker').textContent = 'London, after dark';
-  for (const c of CITIES) { const b = document.createElement('button'); b.className = c.soon ? 'city' : 'city on'; b.textContent = c.name; if (c.soon) { b.disabled = true; b.insertAdjacentHTML('beforeend', ' <small>soon</small>'); } else b.addEventListener('click', () => load(c.id)); $('cities').appendChild(b); }
-}
+const want = kept || location.hash.slice(1) || new URLSearchParams(location.search).get('city'), one = CITIES.filter(c => !c.soon);
+load(one.some(c => c.id === want) ? want : one[0].id); // one London, everything in it
 </script>
 </body>
 </html>
