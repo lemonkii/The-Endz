@@ -1,3 +1,3 @@
 // bytes per model file, for the loading counter. Made by tools/publish/lite.py
-export const FULL = {"estate": 19815980, "props": 1004680, "landmarks": 5471416, "shots": 28834312, "rooms": 10302532, "docks": 8902264, "streets": 30861452, "river": 22853608, "boats": 1826676, "people": 14148992, "vehicles": 1996072, "city": 18763540, "sheets": 33432364};
-export const SMALL = {"estate": 3499088, "props": 164036, "landmarks": 1036575, "shots": 5927593, "rooms": 1916643, "docks": 1792661, "streets": 6157328, "river": 4778556, "boats": 516588, "people": 2608191, "vehicles": 311549, "city": 17681296, "sheets": 7564388};
+export const FULL = {"estate": 19815980, "props": 1004680, "landmarks": 5471416, "shots": 28834312, "rooms": 10302532, "docks": 8902264, "streets": 30861452, "river": 22853608, "boats": 1826676, "people": 14148992, "vehicles": 1996072, "city": 19168428, "sheets": 33432364};
+export const SMALL = {"estate": 3499088, "props": 164036, "landmarks": 1036575, "shots": 5927593, "rooms": 1916643, "docks": 1792661, "streets": 6157328, "river": 4778556, "boats": 516588, "people": 2608191, "vehicles": 311549, "city": 18096680, "sheets": 7564388};

@@ -63,6 +63,9 @@ const FRAG = `precision highp sampler2DArray; uniform sampler2DArray map; unifor
     float h = vW.y, k = flatness > .6 ? (n.y > 0.0 ? 1.0 - smoothstep(1.4, 3.4, h) : .45 * (1.0 - smoothstep(3.0, 7.0, h))) : 1.15 * (1.0 - smoothstep(3.6, 9.5, h)) * (.80 + .20 * smoothstep(0.0, 1.6, h));
     float ao = flatness > .6 ? 1.0 : mix(.74, 1.0, smoothstep(-.1, 1.5, h));
     vec3 L = mix(uSide, uUp, up) * ao + (e * k + vFl * vec3(.62, .46, .26) * (1.15 - .75 * smoothstep(0.0, 34.0, h))) * uOwn * uLamp; vec3 c = t.rgb * mix(vec3(gain) * (0.35 + 0.65 * uOwn), L * vTint, t.a);
+    #ifdef BACKS
+      if (!gl_FrontFacing) c *= .16; // the inside of a wall, seen through a hairline crack: dark like a joint, not bright sky
+    #endif
     c = mix(c, fogColor, smoothstep(fogNear, fogFar, vD)); gl_FragColor = vec4(c, 1.0); }`;
 
 // one instanced mesh per kind of prop, refilled with whatever stands near the camera
@@ -82,7 +85,7 @@ export async function buildLondon(scene, textures, D) {
   worldBegin(textures); const W = worldFinish(scene), phys = W.phys, url = f => new URL(`../assets/london/${f}`, import.meta.url).href, up = f => new URL(`../assets/${f}/${f}.glb`, import.meta.url).href, [K, props, land, people, cars, est, sk, rk, dk, bk] = await Promise.all([unpack(url('city.glb'), url('sheets.glb')), loadKit(url('props.glb')), loadKit(url('landmarks.glb'), true), loadKit(up('people')), loadKit(up('vehicles')), loadKit(up('estate'), true), loadKit(url('shots.glb'), true), loadKit(url('rooms.glb'), true), loadKit(url('docks.glb'), true), fleetKit()]), { J, arr } = K, [X0, Z0, X1, Z1] = J.extent, N = J.sheets.length;
   const map = sheets(K), lm = new THREE.DataTexture(new Uint8Array(pixels(K.light).buffer), K.light.width, K.light.height, THREE.RGBAFormat); lm.magFilter = lm.minFilter = THREE.LinearFilter; lm.needsUpdate = true;
   const defs = { LAYERS: N, NEARBY: '1.1', SHEET: map.image.width.toFixed(1) }, shared = { map: { value: map }, uLM: { value: lm }, uExt: { value: new THREE.Vector4(X0, Z0, K.light.width, K.light.height) }, uSheet: { value: J.sheets.map(s => new THREE.Vector3(s[1], s[3], s[2])) }, uLamp: { value: 1 }, uHole: HOLE, uHoleS: { value: HOLE.size }, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, mats = new Map();
-  const mat = (g, s, us) => { const k = g + s + us; if (mats.has(k)) return mats.get(k); const m = new THREE.ShaderMaterial({ defines: defs, vertexShader: VERT, fragmentShader: FRAG, fog: true, uniforms: { ...shared, uUs: { value: us * 32767 }, uSc: { value: new THREE.Vector3().setScalar(s) } }, polygonOffset: g === 'p', polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); Object.assign(m.uniforms, AMBIENT); mats.set(k, m); return m; };
+  const mat = (g, s, us) => { const k = g + s + us; if (mats.has(k)) return mats.get(k); const m = new THREE.ShaderMaterial({ defines: { ...defs, BACKS: 1 }, side: THREE.DoubleSide, vertexShader: VERT, fragmentShader: FRAG, fog: true, uniforms: { ...shared, uUs: { value: us * 32767 }, uSc: { value: new THREE.Vector3().setScalar(s) } }, polygonOffset: g === 'p', polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); Object.assign(m.uniforms, AMBIENT); mats.set(k, m); return m; };
   const city = new THREE.Group(); city.name = 'city'; scene.add(city); const small = [];
   for (const c of J.chunks) {
     const g = new THREE.BufferGeometry(), at = (r, T, n, norm) => new THREE.BufferAttribute(arr(r, T), n, norm);
