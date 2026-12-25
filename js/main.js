@@ -251,7 +251,7 @@ function showPick() { for (const b of $('pGround').children) b.classList.toggle(
 const sceneWeather = v => setWeather(sky_ ?? v, true);
 function setWeather(v, now) { weather = v; raining = v === 1; rain.visible = raining; if (now) WET.uWet.value = v === 1 ? 1 : v === 2 ? .85 : 0; }
 function updateRain(dt, cx, cy, cz) {
-  if (!raining || world.club?.deep) return; const roof = world.dry && (world.shops?.on.length || world.indoors?.(cx, cz, cy)); // none under a roof
+  if (!raining || world.deep) return; const roof = world.dry && (world.shops?.on.length || world.indoors?.(cx, cz, cy)); // none under a roof
   for (let i = 0; i < RAIN_N; i++) {
     let y = rainSeed[i * 3 + 1] - dt * 22; if (y < 0) y += 30; rainSeed[i * 3 + 1] = y;
     const x = cx + rainSeed[i * 3], z = cz + rainSeed[i * 3 + 2], yy = roof && Math.abs(rainSeed[i * 3]) < 9 && Math.abs(rainSeed[i * 3 + 2]) < 9 && world.dry(x, z, cy - 8 + y) ? -900 : cy - 8 + y;
@@ -546,6 +546,7 @@ function tick(dt) {
   const active = started && !halted && !showMap && (locked || touch || debugActive);
   peds.player.visible = thirdPerson;
   $('cross').style.visibility = thirdPerson ? 'hidden' : 'visible';
+  if (active) world.before?.(dt, player);
   const speed = active ? updatePlayer(dt) : 0;
   updateCamera(dt, speed);
   peds.update(dt, camera.position, player, traffic.cars); talk.update(dt, player, peds.list, world.phys, active && !freeCam && !showMap);
@@ -581,7 +582,7 @@ async function boot() {
     status('Pouring concrete…'); await frame();
     const T = baseTextures(); window.__T = T;
     status('Loading…'); await frame();
-    world = await city.build(scene, T); window.__W = world; world.beat = () => audio.snd?.beat(); world.amb = () => [...AMBIENT.uSide.value, ...AMBIENT.uUp.value, AMBIENT.uOwn.value]; post.uniforms.uRaw.value = world.raw ? 1 : 0;
+    world = await city.build(scene, T); window.__W = world; if (world.tube) world.tube.say = toast; world.beat = () => audio.snd?.beat(); world.amb = () => [...AMBIENT.uSide.value, ...AMBIENT.uUp.value, AMBIENT.uOwn.value]; post.uniforms.uRaw.value = world.raw ? 1 : 0;
     if (world.spawn) { player.x = world.spawn.x; player.z = world.spawn.z; player.yaw = world.spawn.yaw; player.y = world.phys.ground(player.x, player.z, 0.3); }
     status('Letting people out…'); await frame();
     if (world.mood) presetIdx = Math.max(0, ORDER.indexOf(world.mood));
@@ -620,7 +621,7 @@ $('pGo').addEventListener('click', carryOn); $('pMenu').addEventListener('click'
 for (const [id, k] of [['vSteps', 'steps'], ['vCity', 'city']]) { const el = $(id); el.value = Math.round(vol[k] * 100); el.addEventListener('input', () => { vol[k] = el.value / 100; if (audio.snd) audio.snd.setVol(k, vol[k]); try { localStorage.setItem('ends.vol', JSON.stringify(vol)); } catch (e) { } }); }
 // tiny console hook for poking around: __ends.go(x, z, yaw)
 window.__ends = { renderer, scene, audio, hear: HEAR, menu: mainMenu, state: () => ({ started, halted, locked, touch }),
-  player, go(x, z, yaw = player.yaw, pitch = 0, y = 0.3) { freeCam = false; player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; player.y = world.phys.ground(x, z, y); player.vy = 0; player.vx = 0; player.vz = 0; eyeOff = 0; },
+  player, go(x, z, yaw = player.yaw, pitch = 0, y = 0.3) { freeCam = false; if (y > -1) world.leaveTube?.(); player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; player.y = world.phys.ground(x, z, y); player.vy = 0; player.vx = 0; player.vz = 0; eyeOff = 0; },
   mouse, tp(v) { thirdPerson = v; }, time(i) { presetIdx = i; applyPreset(); }, mood(n) { const i = ORDER.indexOf(n); if (i >= 0 && i !== presetIdx) { presetIdx = i; applyPreset(); } }, rain(v) { setWeather(v ? 1 : 0, true); }, wet(v) { setWeather(v ? 2 : 0, true); },
   info() { return { ...lastInfo, geos: renderer.info.memory.geometries, zone: zoneName, meshes: scene.children.length }; },
   key(code, down) { keys[code] = down; },
@@ -642,8 +643,8 @@ window.__ends = { renderer, scene, audio, hear: HEAR, menu: mainMenu, state: () 
     const pct = q => { let a = 0; for (let k = 0; k < 256; k++) { a += vs[k]; if (a >= n * q) return k; } return 255; };
     return { rgb: [r / n | 0, g / n | 0, bl / n | 0], sat: sat / n | 0, val: val / n | 0, p5: pct(0.05), p95: pct(0.95) };
   },
-  frame(n = 1) { for (let i = 0; i < n; i++) tick(1 / 60); return 'ok'; }, step(dt) { const speed = updatePlayer(dt); updateCamera(dt, speed); world.tick?.(dt, camera.position, player); }, // moves the game on without drawing it
-  sim(n, dt = 1 / 60) { let maxY = 0; for (let i = 0; i < n; i++) { updatePlayer(dt); traffic.update(dt, player); maxY = Math.max(maxY, player.y); } return { x: +player.x.toFixed(2), y: +player.y.toFixed(2), z: +player.z.toFixed(2), maxY: +maxY.toFixed(2), g: player.grounded }; }, active(v) { debugActive = v; },
+  frame(n = 1) { for (let i = 0; i < n; i++) tick(1 / 60); return 'ok'; }, step(dt) { world.before?.(dt, player); const speed = updatePlayer(dt); updateCamera(dt, speed); world.tick?.(dt, camera.position, player); }, // moves the game on without drawing it
+  sim(n, dt = 1 / 60) { let maxY = 0; for (let i = 0; i < n; i++) { world.before?.(dt, player); updatePlayer(dt); traffic.update(dt, player); maxY = Math.max(maxY, player.y); } return { x: +player.x.toFixed(2), y: +player.y.toFixed(2), z: +player.z.toFixed(2), maxY: +maxY.toFixed(2), g: player.grounded }; }, active(v) { debugActive = v; },
   talk, start() { started = true; $('start').style.display = 'none'; document.body.classList.add('playing'); },
 };
 boot();
