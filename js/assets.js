@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { LITE, model } from './device.js';
+import { WET, WET_GLSL } from './wet.js';
 
 const BAKE = 0.5;
 // sheets named glow_* are painted at the brightness you see (lit shops, windows, far towers); this scales single ones
@@ -26,6 +27,9 @@ const VERT = `attribute vec4 color; varying vec2 vUv; varying vec3 vL; varying f
 // 'discard' only where it is needed: on some graphics cards a shader that merely contains one drops random square patches of solid walls
 const FRAG = `uniform sampler2D map; uniform float uCut; uniform float uGlow; uniform float uLit; uniform float uTint; uniform float uOwn; uniform float uTexel; uniform vec2 uSize; uniform vec3 fogColor; uniform float fogNear; uniform float fogFar;
   varying vec2 vUv; varying vec3 vL; varying float vD; varying vec3 vWP; uniform vec4 uRoom; uniform vec2 uRoomS; uniform vec4 uHole[3]; uniform vec3 uHoleS[3];
+  #ifdef WETTED
+  ${WET_GLSL}
+  #endif
   void main(){ 
     #ifdef ROOM
       { vec2 c = cameraPosition.xz - uRoom.xy, h = vWP.xz - uRoom.xy; float ca = c.x * uRoom.z - c.y * uRoom.w, cb = -c.x * uRoom.w - c.y * uRoom.z, a = h.x * uRoom.z - h.y * uRoom.w, b = -h.x * uRoom.w - h.y * uRoom.z; // a room is seen from inside it, or through its own front: never through the side of the block
@@ -39,20 +43,25 @@ const FRAG = `uniform sampler2D map; uniform float uCut; uniform float uGlow; un
     #ifdef CUT
       if (t.a < uCut) discard;
     #endif
-    vec3 c = t.rgb * (uGlow > 0.0 ? vec3(uGlow) : uLit > 0.0 ? mix(vec3(uLit) * (0.35 + 0.65 * uOwn), vL, t.a) : vL * uTint); c = mix(c, fogColor, smoothstep(fogNear, fogFar, vD)); gl_FragColor = vec4(c, uCut > 0.0 || uLit > 0.0 ? 1.0 : t.a); }`;
+    vec3 c = t.rgb * (uGlow > 0.0 ? vec3(uGlow) : uLit > 0.0 ? mix(vec3(uLit) * (0.35 + 0.65 * uOwn), vL, t.a) : vL * uTint);
+    #ifdef WETTED
+      if (uWet > .001) { vec3 gn = cross(dFdx(vWP), dFdy(vWP)); if (abs(gn.y) > .92 * length(gn)) c = wetGround(c, vWP, vD); }
+    #endif
+    c = mix(c, fogColor, smoothstep(fogNear, fogFar, vD)); gl_FragColor = vec4(c, uCut > 0.0 || uLit > 0.0 ? 1.0 : t.a); }`;
 export const HOLE = { value: [0, 1, 2].map(() => new THREE.Vector4()), size: [0, 1, 2].map(() => new THREE.Vector3()) }; // the open shops round you: x, z, cos, sin of its front; width, depth, on. Everything but the room itself is left out of that space
 // the same material with the shop you are in cut out of it; only the few meshes that touch that shop ever wear it
 const HOLED = new Map();
 export function holed(m) { if (!m.uniforms?.uHole || m.uniforms.uHoleS.value === NOHOLE) return m; if (!HOLED.has(m)) { const c = m.clone(); c.uniforms = m.uniforms; c.defines = { ...m.defines, HOLED: 1 }; c.plain = m; HOLED.set(m, c); } return HOLED.get(m); }
 export const TINT = {}; // per-place darkening of single sheets
+const GROUND = /^(road|slabs|flags_|cobbles|kerb|ground_|paint_hs|street_[ab]$|deck_tile|felt)/; // what the rain gets to
 const cache = new Map(), NOHOLE = [0, 1, 2].map(() => new THREE.Vector3());
 function material(src) {
   if (cache.has(src.name)) return cache.get(src.name);
   const map = src.map; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.anisotropy = LITE ? 2 : 4; map.generateMipmaps = true; map.needsUpdate = true;
   const alpha = (src.transparent || src.alphaTest > 0) && !src.name.startsWith('lit_'), mesh = /^(chainlink|cut_railing|glass_.*|spray_.*)$/.test(src.name); // thin mesh blends, so it fades instead of flickering with distance
-  const m = new THREE.ShaderMaterial({ name: src.name, defines: alpha && !mesh ? { CUT: 1 } : {}, vertexShader: VERT, fragmentShader: FRAG, side: alpha ? THREE.DoubleSide : THREE.FrontSide, fog: true, transparent: mesh, depthWrite: !mesh,
+  const m = new THREE.ShaderMaterial({ name: src.name, defines: { ...(alpha && !mesh ? { CUT: 1 } : {}), ...(GROUND.test(src.name) ? { WETTED: 1 } : {}) }, vertexShader: VERT, fragmentShader: FRAG, side: alpha ? THREE.DoubleSide : THREE.FrontSide, fog: true, transparent: mesh, depthWrite: !mesh,
     uniforms: { map: { value: map }, uCut: { value: alpha && !mesh ? 0.5 : 0 }, uGlow: { value: /^glow_/.test(src.name) ? (GLOW[src.name] || 1) : 0 }, uLit: { value: /^lit_/.test(src.name) ? (GLOW[src.name] || 0.9) : 0 }, uTint: { value: TINT[src.name] || 1 }, uAdd: { value: new THREE.Vector3() }, uKey: { value: new THREE.Vector3() }, uKeyDir: { value: new THREE.Vector3(0, 1, 0) }, uHole: HOLE, uHoleS: { value: /^(shop_|cut_goods|glow_shoptube|glow_embers)/.test(src.name) ? NOHOLE : HOLE.size }, uSize: { value: new THREE.Vector2(map.image.width, map.image.height) }, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } } });
-  Object.assign(m.uniforms, AMBIENT); // shared by reference
+  Object.assign(m.uniforms, AMBIENT); if (GROUND.test(src.name)) Object.assign(m.uniforms, WET); // shared by reference
   cache.set(src.name, m); return m;
 }
 // gives every solid surface a back (1.5 cm off the front, so the two never fight): nothing built from single sheets is ever see-through. Same mesh, no extra draw calls

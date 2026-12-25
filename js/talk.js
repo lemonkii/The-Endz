@@ -20,6 +20,7 @@ const SAY = {
   tailor: ['Ready Thursday. Which Thursday, I couldn\'t say.', 'Trousers up, or stomach in?', 'We can get that stain out. Probably.', 'Lovely bit of cloth, that.'],
   records: ['Second-hand is on the left, third-hand is on the right.', 'That one skips, but only on the good song.', 'You\'ve got the look of someone who owns a turntable.', 'Have a dig. Everyone finds something.'],
   vape: ['Blue or red? They all taste blue.', 'It\'s called Mango Regret. Big seller.', 'Try not to do it in here, the alarm\'s touchy.'],
+  fuel: ['Which pump? Four? There\'s nobody on four.', 'The coffee machine\'s fine. It\'s the coffee.', 'Mind the wet bit. It\'s been wet since Tuesday.', 'He\'s out there again, the fox. Never buys anything.', 'If you want the toilet, no.', 'That car on the corner? Been coming to collect it since March.'],
   shopper: ['I only came in for milk.', 'Is there a queue? I think I\'m the queue.', 'You go ahead, I\'m still deciding.', 'I\'ve been in here twenty minutes.'],
   doorman: ['Not tonight, boss.', 'Back of the queue. It\'s down there somewhere.', 'Those shoes? Go on then. No, wait. No.', 'Name on the list? What list?'],
   bouncer: ['Go on then. Mind the stairs.', 'You\'re on the list. Everyone\'s on the list.', 'In you go. Those shoes are your business.', 'It\'s down there. Follow the thumping.', 'The queue? They like queuing. Straight in.'],

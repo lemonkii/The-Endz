@@ -3,6 +3,7 @@ import { baseTextures, mkCanvas, toTex, rng, rgba } from './textures.js';
 import { SNAP } from './builder.js';
 import { nightMats, M } from './world.js';
 import { AMBIENT } from './assets.js';
+import { WET, Wet, Cones } from './wet.js';
 import { EASE, LITE, TOUCH } from './device.js';
 import { CITIES, cityById } from './cities.js';
 // which place to build: picked on the page, else #name (the only part of the address an artifact passes on), else ?city=name
@@ -228,7 +229,7 @@ function applyPreset() {
   }
   if (M.glow) M.glow.color.setScalar(P.lamps > 0.5 ? 1 : 0.55);
   if (M.water) M.water.color.set(P.lamps > 0.5 ? 0x8090a8 : 0xb8c0c8);
-  if (P.amb) { AMBIENT.uSide.value.set(...P.amb[0]); AMBIENT.uUp.value.set(...P.amb[1]); AMBIENT.uOwn.value = P.own ?? 1; if (world && world.onMood) world.onMood(ORDER[presetIdx], P); }
+  if (P.amb) { AMBIENT.uSide.value.set(...P.amb[0]); AMBIENT.uUp.value.set(...P.amb[1]); AMBIENT.uOwn.value = P.own ?? 1; if (world && world.onMood) world.onMood(ORDER[presetIdx], P); if (damp) { const f = new THREE.Color(P.fog), v = P.lamps > .5; WET.uWS.value.set(f.r, f.g, f.b).multiplyScalar(v ? 1.1 : .24); damp.on = v; damp.cones.amt.value = v ? 1 : 0; } }
   toast(P.name);
 }
 
@@ -241,7 +242,9 @@ const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color
 rain.frustumCulled = false; rain.visible = false; scene.add(rain);
 const rainSeed = new Float32Array(RAIN_N * 3);
 for (let i = 0; i < RAIN_N; i++) { rainSeed[i * 3] = Math.random() * 50 - 25; rainSeed[i * 3 + 1] = Math.random() * 30; rainSeed[i * 3 + 2] = Math.random() * 50 - 25; }
-let raining = false;
+let damp = null; // puddles and lamp cones for the smaller places (London has its own)
+let raining = false, weather = 0; // 0 dry, 1 raining, 2 wet: it has just stopped
+function setWeather(v, now) { weather = v; raining = v === 1; rain.visible = raining; if (now) WET.uWet.value = v === 1 ? 1 : v === 2 ? .85 : 0; }
 function updateRain(dt, cx, cy, cz) {
   if (!raining || world.club?.deep) return; const roof = world.dry && (world.shops?.on.length || world.indoors?.(cx, cz, cy)); // none under a roof
   for (let i = 0; i < RAIN_N; i++) {
@@ -339,13 +342,15 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyE') { MODES[0].msaa = MODES[0].msaa ? 0 : 4; resize(); toast(MODES[0].msaa ? 'Smooth edges' : 'Hard edges'); }
   const shot = /^Digit[1-9]$/.test(e.code) && world && world.refs ? Object.keys(world.refs)[+e.code[5] - 1 + (e.shiftKey ? 9 : 0)] : null; // the video's own camera spots, until you move
-  if (shot && started && shot.length > 1) { const r = world.refs[shot], w = r.walk; camera.fov = 62; camera.updateProjectionMatrix(); __ends.go(w[0], w[1], w[3], w[4], w[2]); toast(shot[0].toUpperCase() + shot.slice(1)); } // a sight: you stand there
-  else if (shot && started) { lastShot = shot; const r = world.refs[shot]; if (r.mood) __ends.mood(r.mood); if (world.stage) world.stage(shot); __ends.view(...r.pos, r.yaw, r.fov, r.pitch); toast('Video shot ' + shot); }
+  if (shot && started && shot.length > 1) { const r = world.refs[shot], w = r.walk; camera.fov = 62; camera.updateProjectionMatrix(); if (r.weather !== undefined) setWeather(r.weather, true); if (r.mood) __ends.mood(r.mood); __ends.go(w[0], w[1], w[3], w[4], w[2]); if (world.stage) world.stage(shot); toast(shot[0].toUpperCase() + shot.slice(1)); } // a sight: you stand there
+  else if (shot && started) { lastShot = shot; setWeather(0, true); const r = world.refs[shot]; if (r.mood) __ends.mood(r.mood); if (world.stage) world.stage(shot); __ends.view(...r.pos, r.yaw, r.fov, r.pitch); toast('Video shot ' + shot); }
   if (freeCam && world && world.refs && /^(Key[WASD]|Arrow|Space)/.test(e.code)) { const p = camera.position; const w = (world.refs[lastShot] || {}).walk || [Math.max(-12.5, p.x), p.z]; __ends.go(w[0], w[1], w[3] ?? camera.rotation.y, w[4] ?? camera.rotation.x, w[2] ?? 0.3); camera.fov = 62; camera.updateProjectionMatrix(); }
   if (e.code === 'KeyF' && !freeCam && !e.repeat) talk.press(player, peds.list, raining);
   if (e.code === 'KeyV') { thirdPerson = !thirdPerson; toast(thirdPerson ? 'Third person' : 'First person'); }
+  if (e.code === 'Escape' && picking) { picking = false; pause(true); }
+  if (e.code === 'KeyG' && !e.repeat && !touch) { if ($('goto').classList.contains('on')) { sights(false); lock(); } else { sights(true); if ($('goto').children.length) { picking = true; if (document.pointerLockElement) document.exitPointerLock(); } } }
   if (e.code === 'KeyT') { presetIdx = (presetIdx + 1) % ORDER.length; applyPreset(); }
-  if (e.code === 'KeyR') { raining = !raining; rain.visible = raining; toast(raining ? 'Drizzle' : 'Dry'); }
+  if (e.code === 'KeyR') { setWeather((weather + 1) % 3); toast(['Drying up', 'Rain', 'Rain\'s stopped'][weather]); }
   if (e.code === 'KeyP') { resIdx = (resIdx + 1) % MODES.length; resize(); toast(MODES[resIdx].name); }
   if (e.code === 'KeyJ') { wobble = (wobble + 1) % 3; resize(); toast(['Vertex wobble off', 'Vertex wobble on', 'Vertex wobble heavy'][wobble]); }
   if (e.code === 'KeyM') { showMap = !showMap; $('bigmap').style.display = showMap ? 'block' : 'none'; }
@@ -354,7 +359,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) pause(false); else if (started && !touch) pause(true); });
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) { picking = false; sights(false); pause(false); } else if (started && !touch && !picking) pause(true); }); let picking = false; // the list of places is open and wants the mouse
 addEventListener('mousemove', e => {
   if (!locked) return;
   player.yaw -= e.movementX * 0.0022; player.pitch -= e.movementY * 0.0022;
@@ -368,7 +373,7 @@ function lock(again = true) { const no = () => { if (!started || locked || touch
 document.addEventListener('pointerlockerror', () => { if (started && !locked && !touch) pause(true); });
 function carryOn() { document.activeElement?.blur?.(); if (touch) pause(false); else { startAudio(); lock(); } }
 // back to the title screen. The place you are in stays loaded, so you can carry on; another place loads from scratch
-function mainMenu() { clearTimeout(lockTry); started = false; halted = false; letGo(); hush(); showMap = false; $('bigmap').style.display = 'none'; $('paused').style.display = 'none'; document.body.classList.remove('playing'); $('start').style.display = 'flex'; $('go').textContent = 'Carry on'; status(''); if (document.pointerLockElement) document.exitPointerLock(); $('go').focus({ preventScroll: true }); }
+function mainMenu() { clearTimeout(lockTry); picking = false; $('goto').classList.remove('on'); started = false; halted = false; letGo(); hush(); showMap = false; $('bigmap').style.display = 'none'; $('paused').style.display = 'none'; document.body.classList.remove('playing'); $('start').style.display = 'flex'; $('go').textContent = 'Carry on'; status(''); if (document.pointerLockElement) document.exitPointerLock(); $('go').focus({ preventScroll: true }); }
 // touch: left half = move stick, right half = look
 let touch = TOUCH; document.body.classList.toggle('touch', touch); const stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, look = { id: null, x: 0, y: 0 };
 addEventListener('touchstart', e => {
@@ -390,7 +395,7 @@ for (const n of ['touchend', 'touchcancel']) addEventListener(n, e => { for (con
 function showStick() { const s = $('stick'), on = stick.id !== null; s.classList.toggle('on', on); if (!on) return; s.style.left = stick.x + 'px'; s.style.top = stick.y + 'px'; const l = Math.max(1, Math.hypot(stick.dx, stick.dy)); s.firstElementChild.style.transform = `translate(${stick.dx / l * 34}px,${stick.dy / l * 34}px)`; }
 const closeMap = () => { showMap = false; $('bigmap').style.display = 'none'; }; $('bigmap').addEventListener('click', closeMap);
 // the saved views, for those without number keys
-function sights(on) { const el = $('goto'); if (on && !el.children.length) for (const k of Object.keys(world.refs || {})) { const b = document.createElement('button'); b.type = 'button'; b.textContent = k.length > 1 ? k[0].toUpperCase() + k.slice(1) : VIEWS[k] || 'View ' + k; b.addEventListener('click', () => { sights(false); const r = world.refs[k], w = r.walk || [r.pos[0], r.pos[2], .3, r.yaw, r.pitch]; if (r.mood) __ends.mood(r.mood); if (k.length < 2 && world.stage) world.stage(k); camera.fov = 62; camera.updateProjectionMatrix(); __ends.go(w[0], w[1], w[3] ?? r.yaw, w[4] ?? 0, w[2] ?? .3); toast(b.textContent); }); el.appendChild(b); } el.classList.toggle('on', on); }
+function sights(on) { const el = $('goto'); if (on && !el.children.length) for (const k of Object.keys(world.refs || {})) { const b = document.createElement('button'); b.type = 'button'; b.textContent = k.length > 1 ? k[0].toUpperCase() + k.slice(1) : VIEWS[k] || 'View ' + k; b.addEventListener('click', () => { sights(false); const r = world.refs[k], w = r.walk || [r.pos[0], r.pos[2], .3, r.yaw, r.pitch]; if (k.length < 2) setWeather(0, true); else if (r.weather !== undefined) setWeather(r.weather, true); if (r.mood) __ends.mood(r.mood); camera.fov = 62; camera.updateProjectionMatrix(); if (world.stage) world.stage(k); __ends.go(w[0], w[1], w[3] ?? r.yaw, w[4] ?? 0, w[2] ?? .3); toast(b.textContent); if (!touch) lock(); }); el.appendChild(b); } el.classList.toggle('on', on); }
 const VIEWS = { A: 'Estate parade', B: 'Under the canopy', C: 'Electronics shop', D: 'Garage court', E: 'Barber and chip shop', F: 'Back alley', G: 'Clothes bank', H: 'Launderette', K: 'High street', M: 'Club queue', J: 'Terraces and arches', I: 'Rooftop', P: 'Cathedral alley', O: 'Rooftop with water tank', N: 'Roof bar', Q: 'River walk', L: 'Docks' };
 $('tG').addEventListener('click', () => { if (started && !halted) sights(!$('goto').classList.contains('on')); });
 for (const [id, code] of [['tV', 'KeyV'], ['tT', 'KeyT'], ['tR', 'KeyR'], ['tJ', 'Space'], ['tM', 'KeyM'], ['tF', 'KeyF']]) {
@@ -519,7 +524,7 @@ function tick(dt) {
   updateCamera(dt, speed);
   peds.update(dt, camera.position, player, traffic.cars); talk.update(dt, player, peds.list, world.phys, active && !freeCam && !showMap);
   traffic.camera = camera; traffic.update(dt, player);
-  train.update(dt); if (world.tick) world.tick(dt, camera.position, active ? player : null);
+  train.update(dt); if (world.tick) world.tick(dt, camera.position, active ? player : null); if (damp) { const e = camera.matrixWorld.elements, h = Math.hypot(e[8], e[10]) || 1; damp.wet.tick(dt, camera.position, -e[8] / h, -e[10] / h, world.lampList, damp.on, traffic.cars, null); damp.cones.tick(dt, camera.position, world.lampList, WET.uWet.value > .95); }
   updateLightPool(dt);
   sky.position.copy(camera.position); stars.position.copy(camera.position);
   if (M.water && M.water.map) M.water.map.offset.set(t * 0.004, t * 0.012);
@@ -527,6 +532,7 @@ function tick(dt) {
   world.beacon.color.setHex(Math.sin(t * 4.2) > 0 ? 0xffa020 : 0x3a2008);
   world.blinkMat.opacity = (Math.sin(t * 2.5) > 0.3 ? 1 : 0.08) * (PRESETS[ORDER[presetIdx]].lamps > 0.5 ? 1 : 0.4);
   updateRain(dt, camera.position.x, camera.position.y, camera.position.z);
+  { const w = WET.uWet, to = [0, 1, .85][weather]; w.value += Math.max(-dt * .12, Math.min(dt * .25, to - w.value)); if (w.value < .002 && !to) w.value = 0; }
   post.uniforms.uRain.value += ((raining ? 1 : 0) - post.uniforms.uRain.value) * dt;
   // zones
   let zn = '';
@@ -559,6 +565,7 @@ async function boot() {
     } else { peds = new Peds(scene, world, 80); traffic = new Traffic(scene, world); }
     if (!train) train = world.trainPath ? new PathTrain(scene, world.trainPath, world.trainY) : new Train(scene);
     drawMapBase(world);
+    if (world.lampList) damp = { wet: new Wet(world.phys), cones: new Cones(scene), on: true }; else if (world.fuel) setWeather(2, true); // London has just had a shower
     resize(); applyPreset(); $('toast').classList.remove('on');
     addEventListener('resize', resize);
     requestAnimationFrame(loop);
@@ -587,7 +594,7 @@ for (const [id, k] of [['vSteps', 'steps'], ['vCity', 'city']]) { const el = $(i
 // tiny console hook for poking around: __ends.go(x, z, yaw)
 window.__ends = { renderer, scene, audio, hear: HEAR, menu: mainMenu, state: () => ({ started, halted, locked, touch }),
   player, go(x, z, yaw = player.yaw, pitch = 0, y = 0.3) { freeCam = false; player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; player.y = world.phys.ground(x, z, y); player.vy = 0; player.vx = 0; player.vz = 0; },
-  tp(v) { thirdPerson = v; }, time(i) { presetIdx = i; applyPreset(); }, mood(n) { const i = ORDER.indexOf(n); if (i >= 0 && i !== presetIdx) { presetIdx = i; applyPreset(); } }, rain(v) { raining = v; rain.visible = v; },
+  tp(v) { thirdPerson = v; }, time(i) { presetIdx = i; applyPreset(); }, mood(n) { const i = ORDER.indexOf(n); if (i >= 0 && i !== presetIdx) { presetIdx = i; applyPreset(); } }, rain(v) { setWeather(v ? 1 : 0, true); }, wet(v) { setWeather(v ? 2 : 0, true); },
   info() { return { ...lastInfo, geos: renderer.info.memory.geometries, zone: zoneName, meshes: scene.children.length }; },
   key(code, down) { keys[code] = down; },
   grab() { const b = new Uint16Array(rt.width * rt.height * 4); renderer.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, b); return { w: rt.width, h: rt.height, b }; },
