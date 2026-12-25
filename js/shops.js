@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Phys } from './builder.js';
 import { HOLE, OPEN, holed, roomed, lampLit, litBy } from './assets.js';
 import { LITE } from './device.js';
-import { Near } from './flow.js';
+import { Nears } from './flow.js';
 import { touch } from './life.js';
 import ROOMS from './data/rooms.js';
 
@@ -46,26 +46,30 @@ class Walls { // the street's own walls everywhere, except in the open rooms and
 }
 export class Shops {
   constructor(scene, kit, list, phys, lights, crowd, all) { // kind = the name over the door (grocer, grocer2...): each has a room of its own
-    this.scene = scene; this.lights = lights; this.crowd = crowd; this.all = all; this.phys = phys; this.in = null; this.on = []; this.world = null; this.folk = []; this.shell = new Walls(phys); this.near = new Near(); this.wait = 0; this.held = null;
-    this.list = list.map(([x, z, a, w, d, kind]) => { const R = ROOMS[kind], c = Math.cos(a), n = Math.sin(a), sx = w / R.W, sy = (d || 4.25) / 4.25, s = { x, z, a, w, kind, R, sx, sy, to: (u, v) => [x + u * sx * c - v * sy * n, z - u * sx * n - v * sy * c], from: (X, Z) => [((X - x) * c - (Z - z) * n) / sx, (-(X - x) * n - (Z - z) * c) / sy], into: (vx, vz) => -vx * n - vz * c }; [s.dx, s.dz] = s.to(R.dx + R.dw / 2, 0); this.near.add(s.dx, s.dz, s); return s; });
+    this.scene = scene; this.lights = lights; this.crowd = crowd; this.all = all; this.phys = phys; this.in = null; this.on = []; this.world = null; this.folk = []; this.shell = new Walls(phys); this.near = new Nears(); this.wait = 0; this.held = null; this.list = []; this.load('', list);
     const light = litBy(lights, 2.1, .045); this.rooms = {}; for (const [k, R] of Object.entries(ROOMS)) { const g = new THREE.Group(), q = new THREE.Group(), outer = new THREE.Group(); q.position.x = -R.n * 20; g.add(q); q.add(outer); const doors = [], at = new THREE.Vector4(), size = new THREE.Vector2(); for (const [n, o] of Object.entries(kit.parts)) { if (n === 'room_' + k) { o.traverse(m => { if (m.isMesh) m.material = roomed(m.material, at, size); }); q.add(o); } else if (n === 'front_' + k || n.startsWith('door_' + k + '_')) { o.traverse(m => { if (m.isMesh) m.material = lampLit(m.material); }); outer.add(o); if (n[0] === 'd') doors.push([o, 2 * Math.atan2(o.quaternion.y, o.quaternion.w)]); } } // Blender leaves the doors standing open
       g.visible = false; g.name = 'inside_' + k; scene.add(g); this.rooms[k] = { g, doors, at, size, swing: 0, relight: light(outer) }; }
     this.maps = new Set(); for (const o of Object.values(kit.parts)) o.traverse(m => { const t = m.isMesh && m.material.uniforms?.map?.value; if (t) this.maps.add(t); }); this.maps = [...this.maps];
   }
+  load(t, list) { const N = this.near.part(t); this.list.push(...list.map(([x, z, a, w, d, kind]) => { const R = ROOMS[kind], c = Math.cos(a), n = Math.sin(a), sx = w / R.W, sy = (d || 4.25) / 4.25, s = { x, z, a, w, kind, R, sx, sy, to: (u, v) => [x + u * sx * c - v * sy * n, z - u * sx * n - v * sy * c], from: (X, Z) => [((X - x) * c - (Z - z) * n) / sx, (-(X - x) * n - (Z - z) * c) / sy], into: (vx, vz) => -vx * n - vz * c }; [s.dx, s.dz] = s.to(R.dx + R.dw / 2, 0); s.tile = t; N.add(s.dx, s.dz, s); return s; })); }
+  unload(t) { for (const s of [...this.on]) if (s.tile === t) this.leave(s); this.near.drop(t); this.list = this.list.filter(s => s.tile !== t); if (this.held?.tile === t) this.held = null; }
+  // the map's own walls come and go with the tiles
+  wall(m, on) { if (!this.still) return; if (on) { const q = this.still_(m); if (q) this.still.push(q); } else this.gone = true; for (const s of this.on) s.hits = null; this.stale = true; }
   clash(a, b) { if (a.kind === b.kind) return true; const box = s => { const [x, z] = s.to(s.R.W / 2, 2.12); return { x, z, yaw: s.a, w: s.w - .3, l: 4.25 * s.sy - .3 }; }; return touch(box(a), box(b)) > 0; } // one of each name, and two shops on a corner take turns: their rooms share the same space
   person(name, s, q) { let p = this.folk.find(f => f.name === name && !f.busy); if (!p) { p = this.crowd.add(name, { x: 0, z: 0, yaw: 0, y: -60 }); this.folk.push(p); if (!this.all.includes(p)) this.all.push(p); } const [x, z] = s.to(q[0], q[1]); p.busy = true; p.pose = q[3]; p.home = { x, z, y: FLOOR, yaw: q[2] * D + P / 2 + s.a, pose: q[3] }; p.out = false; this.crowd.reset(p); return p; }
   // the room is stood up behind the front, and the picture of it cut away
   enter(s) {
     if (this.on.includes(s)) return; const r = this.rooms[s.kind], g = r.g, R = s.R; if (this.on.length >= MOST) this.leave(this.on[0] === this.in ? this.on[1] : this.on[0]); g.position.set(s.x, .05, s.z); g.rotation.y = s.a; g.scale.set(s.sx, 1, s.sy); g.visible = true; g.updateMatrixWorld(true); r.at.set(s.x, s.z, Math.cos(s.a), Math.sin(s.a)); r.size.set(s.w, R.D * s.sy); this.on.push(s); this.shell.open(s); r.swing = 0; this.turn(r); r.relight();
-    const H = HANDS[s.kind.replace(/[23]$/, '')], who = H[(Math.abs(s.x * 3 + s.z) | 0) % H.length], G = GUEST.filter(n => n !== who); s.folk = [this.person(who, s, R.keeper)]; if (R.guest && (Math.abs(s.x * 7 + s.z * 3) | 0) % 3) s.folk.push(this.person(G[(Math.abs(s.x + s.z) | 0) % G.length], s, R.guest)); s.folk.forEach((p, i) => { p.role = i ? 'shopper' : s.kind.replace(/[23]$/, ''); p.talk = p.was = null; p.turned = 0; }); this.cut(); this.light();
+    const H = HANDS[s.kind.replace(/[2-9]$/, '')], who = H[(Math.abs(s.x * 3 + s.z) | 0) % H.length], G = GUEST.filter(n => n !== who); s.folk = [this.person(who, s, R.keeper)]; if (R.guest && (Math.abs(s.x * 7 + s.z * 3) | 0) % 3) s.folk.push(this.person(G[(Math.abs(s.x + s.z) | 0) % G.length], s, R.guest)); s.folk.forEach((p, i) => { p.role = i ? 'shopper' : s.kind.replace(/[2-9]$/, ''); p.talk = p.was = null; p.turned = 0; }); this.cut(); this.light();
   }
   leave(s) { // no name: every one of them
     for (const q of s ? [s] : [...this.on]) { this.on = this.on.filter(r => r !== q); this.rooms[q.kind].g.visible = false; this.shell.shut(q); for (const p of q.folk || []) { p.busy = false; p.home.y = -60; p.pos.y = -60; p.out = true; } if (this.in === q) this.in = null; } this.cut(); this.light();
   }
   // everything built that never moves, with the space it takes up: worked out once
-  fixed() { if (this.still) return this.still; const v = new Set(Object.values(this.rooms).map(r => r.g)), L = this.still = [], B = new THREE.Box3(); this.scene.updateMatrixWorld(); const go = o => { if (v.has(o) || o.userData.moves || o.name === 'club') return; if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && o.geometry?.attributes.position && !Array.isArray(o.material)) { const m = holed(o.material); if (m !== o.material) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); L.push([o, o.material, m, B.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).clone()]); } } for (const c of o.children) go(c); }; go(this.scene); return L; }
+  still_(o) { if (!(o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && o.geometry?.attributes.position && !Array.isArray(o.material))) return null; const m = holed(o.material); if (m === o.material) return null; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); return [o, o.material, m, new THREE.Box3().copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)]; }
+  fixed() { if (this.still) { if (this.gone) { this.gone = false; this.still = this.still.filter(q => q[0].parent); } return this.still; } const v = new Set(Object.values(this.rooms).map(r => r.g)), L = this.still = []; this.gone = false; this.scene.updateMatrixWorld(); const go = o => { if (v.has(o) || o.userData.moves || o.name === 'club') return; const q = this.still_(o); if (q) L.push(q); for (const c of o.children) go(c); }; go(this.scene); return L; }
   cut() { // only what stands where a room goes wears the cut-out shader
-    const L = this.fixed(), want = new Set(); this.on.forEach(s => { if (!s.hits) { const B = new THREE.Box3(), v = new THREE.Vector3(); for (const [u, w] of [[-.5, -.5], [s.R.W + .5, -.5], [-.5, 4.8], [s.R.W + .5, 4.8]]) { const [x, z] = s.to(u, w); B.expandByPoint(v.set(x, -.5, z)); B.expandByPoint(v.set(x, 3, z)); } s.hits = L.filter(q => q[3].intersectsBox(B)); } for (const q of s.hits) want.add(q); });
+    const L = this.fixed(), want = new Set(); this.stale = false; this.on.forEach(s => { if (!s.hits) { const B = new THREE.Box3(), v = new THREE.Vector3(); for (const [u, w] of [[-.5, -.5], [s.R.W + .5, -.5], [-.5, 4.8], [s.R.W + .5, 4.8]]) { const [x, z] = s.to(u, w); B.expandByPoint(v.set(x, -.5, z)); B.expandByPoint(v.set(x, 3, z)); } s.hits = L.filter(q => q[3].intersectsBox(B)); } for (const q of s.hits) want.add(q); });
     for (const q of this.worn || []) if (!want.has(q)) q[0].material = q[1]; for (const q of want) q[0].material = q[2]; this.worn = want; for (let i = 0; i < OPEN; i++) { const s = this.on[i]; if (s) { HOLE.value[i].set(s.x, s.z, Math.cos(s.a), Math.sin(s.a)); HOLE.size[i].set(s.w, 4.25 * s.sy, 1); } else HOLE.size[i].z = 0; }
   }
   // get the cut-out shader and the rooms' pictures onto the graphics card a little at a time, so nothing jumps when the first room opens
@@ -74,7 +78,7 @@ export class Shops {
   turn(r) { const e = r.swing * r.swing * (3 - 2 * r.swing); for (const [o, a] of r.doors) o.rotation.set(0, a * e, 0); }
   tick(dt, me, cam) {
     if (this.world && this.world.phys !== this.shell) this.world.phys = this.shell; const c = cam || me; if (!c) return;
-    if (this.held) { if (Math.hypot(c.x - this.held.dx, c.z - this.held.dz) > FAR) this.held = null; } // tests can hold one shop open
+    if (this.stale && this.on.length) this.cut(); if (this.held) { if (Math.hypot(c.x - this.held.dx, c.z - this.held.dz) > FAR) this.held = null; } // tests can hold one shop open
     for (const s of [...this.on]) if (s !== this.held && Math.hypot(c.x - s.dx, c.z - s.dz) > FAR) this.leave(s);
     if ((this.wait -= dt) <= 0) { this.wait = .05; const L = []; for (const s of this.near.in(c.x, c.z, NEAR)) { const d = Math.hypot(c.x - s.dx, c.z - s.dz); if (d < NEAR && s.from(c.x, c.z)[1] < s.R.D + .5) L.push([s === this.in ? -9 : s === this.held ? -8 : d - (this.on.includes(s) ? .8 : 0), s]); } L.sort((a, b) => a[0] - b[0]); const best = []; for (const [, s] of L) if (best.length < MOST && !best.some(q => this.clash(q, s))) best.push(s); // the nearest few that can stand open together
       const add = best.find(s => !this.on.includes(s)); if (add) { for (const q of [...this.on]) if (q !== this.in && !best.includes(q) && (this.clash(q, add) || this.on.length >= MOST)) this.leave(q); if (this.on.length < MOST && !this.on.some(q => this.clash(q, add))) this.enter(add); } } // one at a time, so no single frame has much to do

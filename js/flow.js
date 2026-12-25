@@ -5,20 +5,27 @@ import { litBy } from './assets.js';
 
 const TAU = Math.PI * 2, wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI, pick = a => a[Math.floor(Math.random() * a.length)];
 export class Near { // things filed by 64 m square
-  constructor() { this.m = new Map(); }
-  add(x, z, v) { const k = Math.floor(x / 64) * 4096 + Math.floor(z / 64); let l = this.m.get(k); if (!l) this.m.set(k, l = []); l.push(v); }
+  constructor() { this.m = new Map(); this.x0 = this.z0 = 1e9; this.x1 = this.z1 = -1e9; }
+  add(x, z, v) { if (x < this.x0) this.x0 = x; if (x > this.x1) this.x1 = x; if (z < this.z0) this.z0 = z; if (z > this.z1) this.z1 = z; const k = Math.floor(x / 64) * 4096 + Math.floor(z / 64); let l = this.m.get(k); if (!l) this.m.set(k, l = []); l.push(v); }
   *in(x, z, r) { const a = Math.floor((x - r) / 64), b = Math.floor((x + r) / 64), c = Math.floor((z - r) / 64), d = Math.floor((z + r) / 64); for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) { const l = this.m.get(i * 4096 + j); if (l) yield* l; } }
+}
+export class Nears { // the same, in parts that can be taken away again: one part for each map tile
+  constructor() { this.t = new Map(); this.own = new Near(); this.t.set('', this.own); }
+  add(x, z, v) { this.own.add(x, z, v); }
+  part(k) { let n = this.t.get(k); if (!n) this.t.set(k, n = new Near()); return n; }
+  drop(k) { this.t.delete(k); }
+  *in(x, z, r) { for (const n of this.t.values()) if (n.x0 <= x + r + 64 && n.x1 >= x - r - 64 && n.z0 <= z + r + 64 && n.z1 >= z - r - 64) yield* n.in(x, z, r); }
 }
 const seen = (cam, x, z, far) => { if (!cam) return false; const dx = x - cam.position.x, dz = z - cam.position.z, e = cam.matrixWorld.elements, d = Math.hypot(dx, dz) || 1; return d < far && (-e[8] * dx - e[10] * dz) / d > .35; };
 
 export class People extends Crowd {
   constructor(scene, kit, lights, phys, walks, idle, names, n = 46) {
-    super(scene, kit, lights, phys); this.spots = new Near(); this.idle = new Near(); this.camera = null;
-    this.paths = walks.map(w => { const p = []; for (let i = 0; i < w.length; i += 2) p.push([w[i], w[i + 1]]); return path(p); }); const o = {};
-    this.paths.forEach(p => { for (let s = 3; s < p.len; s += 9) { p.at(s, o); this.spots.add(o.x, o.z, { x: o.x, z: o.z, p, s }); } }); idle.forEach(([x, z, a]) => this.idle.add(x, z, { x, z, a, by: null }));
+    super(scene, kit, lights, phys); this.spots = new Nears(); this.idle = new Nears(); this.camera = null; this.load('', walks, idle);
     for (let i = 0; i < n; i++) { const p = this.make(names[i % names.length]); Object.assign(p, { pose: 'stand', home: { x: 0, z: 0, y: -60, yaw: 0 }, speed: 1.15 + Math.random() * .45, wait: 0, stay: i % 4 === 0, out: true }); p.pos.set(0, -60, 0); this.list.push(p); }
     this.turn = 0;
   }
+  load(t, walks, idle) { const S = this.spots.part(t), I = this.idle.part(t), o = {}; for (const w of walks) { const q = []; for (let i = 0; i < w.length; i += 2) q.push([w[i], w[i + 1]]); const p = path(q); for (let s = 3; s < p.len; s += 9) { p.at(s, o); S.add(o.x, o.z, { x: o.x, z: o.z, p, s }); } } for (const [x, z, a] of idle) I.add(x, z, { x, z, a, by: null }); }
+  unload(t) { this.spots.drop(t); this.idle.drop(t); }
   place(p, x, z, first) { // a new spot for someone who is out of sight
     if (p.spot) { p.spot.by = null; p.spot = null; } const c = []; const lo = first ? 6 : 42, hi = first ? 95 : 105;
     if (p.stay) { for (const s of this.idle.in(x, z, hi)) { const d = Math.hypot(s.x - x, s.z - z); if (!s.by && d > lo && d < hi && (first || !seen(this.camera, s.x, s.z, 80))) c.push(s); } if (c.length) { const s = pick(c); s.by = p; p.spot = s; p.walk = null; p.swing = 0; p.pose = pick(['stand', 'phone', 'folded', 'pocket', 'talk', 'hip']); p.home = { x: s.x, z: s.z, yaw: s.a + (Math.random() - .5) * 1.6, pose: p.pose }; this.reset(p); p.out = false; return; } }
@@ -36,27 +43,29 @@ export class People extends Crowd {
 // Nobody drives into a junction unless the way through it is clear and there is room to get out of it again.
 export class Flow extends Roads {
   constructor(scene, kit, lights, edges, mix) {
-    super(scene, kit, lights); this.lanes = []; this.out = new Map(); this.spots = new Near(); this.extra = [];
+    super(scene, kit, lights); this.lanes = []; this.out = new Map(); this.spots = new Nears(); this.extra = []; this.byId = new Map(); this.jn = new Map(); this.roots = new Map(); this.ep = 0;
     for (const [a, b, w, one, major, speed, park, p] of edges) { const pts = []; for (let i = 0; i < p.length; i += 2) pts.push([p[i], p[i + 1]]); const side = park * .95, off = one ? 0 : w > 9 ? w / 4 : (w - (park ? 1.9 : 0)) / 4, n = this.lanes.length; this.lane(a, b, pts, off, side, major, speed, w); if (!one) this.lane(b, a, [...pts].reverse(), off, -side, major, speed, w); if (this.lanes.length === n + 2) { this.lanes[n].back = this.lanes[n + 1]; this.lanes[n + 1].back = this.lanes[n]; } }
     // how far back from each node the road stays clear: half the widest road there, and a bit
     this.clear = new Map(); for (const l of this.lanes) for (const k of [l.a, l.b]) this.clear.set(k, Math.max(this.clear.get(k) || 0, l.w * .5 + 2));
     for (const n of mix) { const c = this.add(n, { x: 0, z: 0, yaw: 0 }); c.home = {}; c.big = n === 'bus'; c.out = true; c.still = 0; c.g.position.y = -60; c.x = c.z = 1e5; } this.turn = 0;
   }
   // once everything solid is in place: leave out roads and turnings a car or bus cannot get through, then group the junctions
-  ready(phys, x1 = 1000, z1 = 1070) { const T0 = performance.now();
+  // (all of this is worked out once for the whole of London, by tools/blender/netready.js; the game loads the answers tile by tile, see load)
+  ready(phys, x1 = 1e9, z1 = 1e9) { const T0 = performance.now();
     const o = {}, off = l => Math.abs(l.last[0]) > x1 || Math.abs(l.last[1]) > z1, gap = (l, r) => { let m = 99; for (let s = 1; s < l.path.len - 1; s += 1.5) { l.path.at(s, o); const x = o.x, z = o.z; r.path.at(r.path.near(x, z), o); m = Math.min(m, Math.hypot(o.x - x, o.z - z)); } return m; };
     const tight = [], bad = new Set(); for (const l of this.lanes) if (l.a === l.b) bad.add(l); else if (l.back && l.a < l.b) { const g = gap(l, l.back); if (g < 2.0) { if (l.path.len < 120) tight.push([l.a, l.b]); else { bad.add(l); bad.add(l.back); } } else if (l.major && g < 2.75) l.nobus = l.back.nobus = true; }
     const turns = [], solid = c => { for (const f of [-.5, 0, .5]) for (const k of phys.near(c.x + Math.sin(c.yaw) * c.l * f, c.z + Math.cos(c.yaw) * c.l * f)) if (k.y0 < 1.2 && k.y1 > .5 && touch(c, { x: k.x, z: k.z, yaw: k.r, w: k.hw * 2, l: k.hd * 2 }) > .05) return true; return false; };
     const t = { w: 1.8, l: 4.6 }, fits = (l, m, big) => { t.big = big; t.w = big ? 2.6 : 1.8; t.l = big ? 10.8 : 4.6; const n = this.next; this.next = q => q === l ? m : null; this.path0(t, l, Math.max(1, l.path.len - 24)); this.next = n; const B = [], M = [], e = t.turn ? t.turn[0] - t.l * .5 : 1e9; for (let s = t.l * .4; s < t.end - .5; s += 1) { if (solid(this.pose(t, s, o))) return false; if (s >= e && s < t.turn[1] + t.l * .5) B.push({ ...o }); else if (s >= e) M.push({ ...o }); } if (B.length) turns.push({ l, m, B, M }); return true; };
     for (const l of this.lanes) { l.go = [new Set(), new Set()]; for (const m of this.out.get(l.b) || []) if (!bad.has(m) && !(m === l.back)) { if (fits(l, m, false)) l.go[0].add(m); if (l.major && m.major && !l.nobus && !m.nobus && fits(l, m, true)) l.go[1].add(m); } }
-    for (const big of [0, 1]) for (let again = true; again;) { again = false; for (const l of this.lanes) if (!(big ? l.dead1 : l.dead0) && (bad.has(l) || big && (!l.major || l.nobus) || !l.go[big].size && !off(l))) { if (big) l.dead1 = true; else l.dead0 = true; for (const k of this.lanes) k.go[big].delete(l); again = true; } }
-    const outside = l => Math.abs(l.first[0]) > x1 || Math.abs(l.first[1]) > z1; for (const big of [0, 1]) for (const l of this.lanes) if (outside(l)) (l.into ||= [0, 0])[big] = 1; else for (const k of this.lanes) if (k.go[big].has(l)) { (l.into ||= [0, 0])[big] = 1; break; } // nobody appears on a stretch nobody could have reached
+    for (const l of this.lanes) l.rev = [new Set(), new Set()]; for (const l of this.lanes) for (const big of [0, 1]) for (const m of l.go[big]) m.rev[big].add(l);
+    for (const big of [0, 1]) for (let again = true; again;) { again = false; for (const l of this.lanes) if (!(big ? l.dead1 : l.dead0) && (bad.has(l) || big && (!l.major || l.nobus) || !l.go[big].size && !off(l))) { if (big) l.dead1 = true; else l.dead0 = true; for (const k of l.rev[big]) k.go[big].delete(l); again = true; } }
+    const outside = l => Math.abs(l.first[0]) > x1 || Math.abs(l.first[1]) > z1; for (const big of [0, 1]) for (const l of this.lanes) if (outside(l)) (l.into ||= [0, 0])[big] = 1; else for (const k of l.rev[big]) if (k.go[big].has(l)) { (l.into ||= [0, 0])[big] = 1; break; } // nobody appears on a stretch nobody could have reached
     const live = this.lanes.filter(l => !l.dead0), at = new Map(), deg = new Map(); for (const l of live) { at.set(l.a, l.first); at.set(l.b, l.last); for (const [p, q] of [[l.a, l.b], [l.b, l.a]]) { const s = deg.get(p) || new Set(); s.add(q); deg.set(p, s); } }
     // junctions: nodes with real choices; close ones, and the two ends of a stretch too narrow to pass on, count as one
     this.jn = new Map(); const ids = [...at.keys()].filter(k => deg.get(k).size > 2 || tight.some(t => t.includes(k))), up = new Map(ids.map(k => [k, k])), root = k => { while (up.get(k) !== k) k = up.get(k); return k; };
-    for (const a of ids) for (const b of ids) if (a < b && Math.hypot(at.get(a)[0] - at.get(b)[0], at.get(a)[1] - at.get(b)[1]) < 14) up.set(root(a), root(b)); for (const [a, b] of tight) if (up.has(a) && up.has(b)) up.set(root(a), root(b));
+    const byP = new Near(); for (const a of ids) byP.add(...at.get(a), a); for (const a of ids) for (const b of byP.in(...at.get(a), 14)) if (a < b && Math.hypot(at.get(a)[0] - at.get(b)[0], at.get(a)[1] - at.get(b)[1]) < 14) up.set(root(a), root(b)); for (const [a, b] of tight) if (up.has(a) && up.has(b)) up.set(root(a), root(b));
     for (let round = 0; round < 6; round++) {
-      this.jn.clear(); const all = new Map(); for (const k of up.keys()) { const r = root(k); if (!all.has(r)) all.set(r, { in: new Set(), wait: new Set() }); this.jn.set(k, all.get(r)); }
+      this.jn.clear(); const all = new Map(); for (const k of up.keys()) { const r = root(k); if (!all.has(r)) all.set(r, { id: r, in: new Set(), wait: new Set() }); this.jn.set(k, all.get(r)); }
       // stop lines go back until nobody's turn swings through the vehicle waiting there; where a road is too short for that, nobody waits on it at all
       const group = new Map(); let more = 0; for (const u of turns) { const J = this.jn.get(u.l.b); if (!J || !u.l.go[0].has(u.m) && !u.l.go[1].has(u.m)) continue; if (!group.has(J)) group.set(J, []); group.get(J).push(u); }
       for (const l of live) { const J = this.jn.get(l.b), G = group.get(J); l.hold = 0; l.snag = 0; if (!G || this.jn.get(l.a) === J) continue; const end = l.path.len - this.cut(l, l.b), most = Math.max(0, end - this.cut(l, l.a) - 5); let best = 0, least = 1e9;
@@ -67,11 +76,22 @@ export class Flow extends Roads {
     for (const l of this.lanes) l.inner = this.jn.has(l.a) && this.jn.get(l.a) === this.jn.get(l.b); for (const l of live) { if (l.inner) continue; const q = {}, a = this.cut(l, l.a) + 6, b = l.path.len - this.cut(l, l.b) - l.hold - 3; for (let s = a; s < b; s += 12) { l.path.at(s, q); this.spots.add(q.x, q.z, { l, s, x: q.x, z: q.z }); } }
     this.left = [this.lanes.length - live.length, tight.length, Math.round(performance.now() - T0)];
   }
+  // everything ready() found out, as plain numbers: one row for each lane that is used
+  pack() { this.lanes.forEach((l, i) => { l.id = i; }); const r = (v, k = 10) => Math.round(v * k) / k; return this.lanes.filter(l => !l.dead0).map(l => [l.id, l.a, l.b, r(l.w), l.major, l.speed, l.back ? l.back.id : -1, r(l.off, 1000), r(l.side, 1000), (l.dead1 ? 1 : 0) | (l.nobus ? 2 : 0) | (l.inner ? 4 : 0) | (l.into?.[0] ? 8 : 0) | (l.into?.[1] ? 16 : 0), l.hold || 0, r(this.clear.get(l.a), 100), r(this.clear.get(l.b), 100), this.jn.get(l.a)?.id ?? -1, this.jn.get(l.b)?.id ?? -1, [...l.go[0]].map(m => m.id), [...l.go[1]].map(m => m.id), l.raw.flat().map(v => r(v))]); }
+  // the lanes of one map tile. Turnings are looked up by number when they are wanted, as the tile they lead into may still be on its way
+  load(t, rows) {
+    const J = k => { let j = this.roots.get(k); if (!j) this.roots.set(k, j = { id: k, in: new Set(), wait: new Set() }); return j; }, S = this.spots.part(t), q = {}, me = this; this.ep++;
+    for (const [id, a, b, w, major, speed, back, off, side, f, hold, ca, cb, ja, jb, g0, g1, p] of rows) { const pts = []; for (let i = 0; i < p.length; i += 2) pts.push([p[i], p[i + 1]]); const n = this.lanes.length; this.lane(a, b, pts, off, side, major, speed, w); if (this.lanes.length === n) continue; const l = this.lanes[n];
+      l.id = id; l.tile = t; l.dead1 = !!(f & 1); l.nobus = !!(f & 2); l.inner = !!(f & 4); l.into = [f & 8 ? 1 : 0, f & 16 ? 1 : 0]; l.hold = hold; this.clear.set(a, ca); this.clear.set(b, cb); if (ja >= 0) this.jn.set(a, J(ja)); if (jb >= 0) this.jn.set(b, J(jb)); this.byId.set(id, l); let ep = -1, G = null;
+      Object.defineProperty(l, 'go', { get() { if (ep !== me.ep) { ep = me.ep; G = [g0, g1].map(g => new Set(g.map(k => me.byId.get(k)).filter(Boolean))); } return G; } }); Object.defineProperty(l, 'back', { get: () => me.byId.get(back) });
+      if (l.inner) continue; const s0 = this.cut(l, a) + 6, s1 = l.path.len - this.cut(l, b) - l.hold - 3; for (let s = s0; s < s1; s += 12) { l.path.at(s, q); S.add(q.x, q.z, { l, s, x: q.x, z: q.z }); } }
+  }
+  unload(t) { this.spots.drop(t); this.ep++; const keep = []; for (const l of this.lanes) if (l.tile === t) { this.byId.delete(l.id); const L = this.out.get(l.a); if (L) { const n = L.filter(m => m !== l); if (n.length) this.out.set(l.a, n); else this.out.delete(l.a); } } else keep.push(l); this.lanes = keep; }
   cut(l, k) { return Math.min(this.clear.get(k), l.path.len * .35); }
   lane(a, b, pts, off, side, major, speed, w) { // side = middle of the free road, to the right of the direction of travel; off = half the gap between the lanes
     const n = pts.length, P = [], N = i => { const [p, q] = [pts[Math.max(0, i - 1)], pts[Math.min(n - 1, i + 1)]], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l]; }; // points left
     for (let i = 0; i < n; i++) { const [x, z] = N(i), o = off - side; P.push([pts[i][0] + x * o, pts[i][1] + z * o]); }
-    const l = { a, b, path: path(n > 2 ? bend(P, 5) : P), major, speed, w, first: pts[0], last: pts[n - 1] }; if (!(l.path.len > .2)) return; const k = this.out.get(a) || []; k.push(l); this.out.set(a, k); this.lanes.push(l);
+    const l = { a, b, path: path(n > 2 ? bend(P, 5) : P), major, speed, w, off, side, raw: pts, first: pts[0], last: pts[n - 1] }; if (!(l.path.len > .2)) return; const k = this.out.get(a) || []; k.push(l); this.out.set(a, k); this.lanes.push(l);
   }
   next(l, big, car) { const o = {}, a0 = l.path.at(l.path.len, o).a, seen = car?.been || []; let c = [...l.go[big ? 1 : 0]]; if (car?.not && c.length > 1) c = c.filter(m => m !== car.not); if (!c.length) return null; const w = c.map(m => { const t = Math.abs(wrap(m.path.at(0, o).a - a0)); return t > 2.2 ? .01 : (t < .5 ? 3 : 1) * (m.major ? 1.6 : 1) * (seen.includes(m) ? .04 : 1); }); let r = Math.random() * w.reduce((s, v) => s + v, 0); for (let i = 0; i < c.length; i++) if ((r -= w[i]) <= 0) return c[i]; return c[0]; }
   // glue the next lane on, with a rounded corner between the two
@@ -165,12 +185,13 @@ export class Flow extends Roads {
 
 // a train that runs back and forth along any line of points
 export class Line {
-  constructor(scene, kit, lights, flat, y, n = 8) {
-    const p = []; for (let i = 0; i < flat.length; i += 2) p.push([flat[i], flat[i + 1]]); this.path = path(p); this.y = y; this.n = n; this.dir = 1; this.blue = true; this.s = this.path.len * .3; this.wait = 0; this.speed = 14; this.g = new THREE.Group(); scene.add(this.g); this.c = []; const light = litBy(lights);
+  constructor(scene, kit, lights, runs, y, n = 8) { // runs: every railway worth riding; the train works the one nearest to you
+    this.runs = runs.map(flat => { const p = []; for (let i = 0; i < flat.length; i += 2) p.push([flat[i], flat[i + 1]]); return path(p); }); this.path = this.runs[0]; this.y = y; this.n = n; this.dir = 1; this.blue = true; this.s = this.path.len * .3; this.wait = 0; this.speed = 14; this.g = new THREE.Group(); scene.add(this.g); this.c = []; const light = litBy(lights);
     for (let i = 0; i < n; i++) { const h = new THREE.Group(); const k = i === 0 || i === n - 1 ? '_cab' : '_mid', a = kit.parts['train' + k].clone(), b = kit.parts['trainr' + k].clone(); h.add(a, b); h.ways = [a, b]; this.g.add(h); this.c.push(h); light(h); } this.place();
   }
   place() { const L = this.path.len, o = {}; for (let i = 0; i < this.n; i++) { const h = this.c[i], s = this.s - 10 - i * 20, u = this.dir > 0 ? s : L - s; if (s < 9 || s > L - 9) { h.visible = false; continue; } h.visible = true; h.ways[0].visible = this.dir > 0 === this.blue; h.ways[1].visible = !h.ways[0].visible; const a = this.path.at(Math.min(L, u + 7), o), ax = a.x, az = a.z, b = this.path.at(Math.max(0, u - 7), o); h.position.set((ax + b.x) / 2, this.y, (az + b.z) / 2); h.rotation.y = Math.atan2(ax - b.x, az - b.z) + (this.dir > 0 ? 0 : Math.PI) + (i === this.n - 1 ? Math.PI : 0); } }
-  stage(x, z, x2, z2) { const o = {}, u = this.path.near(x, z), a = this.path.at(u, o).a; this.dir = Math.sin(a) * (x2 - x) + Math.cos(a) * (z2 - z) > 0 ? 1 : -1; this.s = (this.dir > 0 ? u : this.path.len - u) + 20; this.wait = 0; this.place(); } // front of the train at x, z, heading for x2, z2
+  pick(x, z) { let b = this.path, bd = 1e9; const o = {}; for (const p of this.runs) { p.at(p.near(x, z), o); const d = Math.hypot(o.x - x, o.z - z); if (d < bd - (p === this.path ? 60 : 0)) { bd = d; b = p; } } if (b !== this.path) { this.path = b; this.dir = Math.random() < .5 ? 1 : -1; this.s = Math.random() * b.len * .6; this.wait = 0; } }
+  stage(x, z, x2, z2) { this.pick(x, z); const o = {}, u = this.path.near(x, z), a = this.path.at(u, o).a; this.dir = Math.sin(a) * (x2 - x) + Math.cos(a) * (z2 - z) > 0 ? 1 : -1; this.s = (this.dir > 0 ? u : this.path.len - u) + 20; this.wait = 0; this.place(); } // front of the train at x, z, heading for x2, z2
   dist(x, z) { let d = 999; if (this.wait <= 0) for (const h of this.c) if (h.visible) d = Math.min(d, Math.hypot(h.position.x - x, h.position.z - z)); return d; }
   update(dt) { if (this.wait > 0) { this.wait -= dt; return; } this.s += this.speed * dt; if (this.s > this.path.len + this.n * 20 + 20) { this.s = 0; this.dir *= -1; this.wait = 10 + Math.random() * 15; } this.place(); }
 }

@@ -290,7 +290,7 @@ function drawRadar(px, pz, yaw) {
   radar.fillStyle = '#16161c'; radar.fillRect(0, 0, S, S);
   radar.translate(r, r); radar.rotate(yaw); radar.scale(scale, scale);
   radar.imageSmoothingEnabled = false;
-  radar.drawImage(mapCanvas, -(px + mapCanvas.OX), -(pz + mapCanvas.OZ));
+  if (mapCanvas.paint) mapCanvas.paint(radar, x => x - px, z => z - pz, 1, px, pz, 130); else radar.drawImage(mapCanvas, -(px + mapCanvas.OX), -(pz + mapCanvas.OZ));
   radar.restore();
   radar.strokeStyle = 'rgba(0,0,0,0.85)'; radar.lineWidth = 5; radar.beginPath(); radar.arc(r, r, r - 3, 0, 7); radar.stroke();
   radar.strokeStyle = 'rgba(240,240,240,0.9)'; radar.lineWidth = 1.5; radar.beginPath(); radar.arc(r, r, r - 5, 0, 7); radar.stroke();
@@ -308,12 +308,13 @@ const mapAt = (px, py) => { const [W, H] = mapFit(); return [MAP.x + (px - W / 2
 function mapZoom(k, px, py) { const [x, z] = mapAt(px, py); MAP.s = Math.max(mapLeast(), Math.min(6, MAP.s * k)); const [W, H] = mapFit(); MAP.x = x - (px - W / 2) / MAP.s; MAP.z = z - (py - H / 2) / MAP.s; mapKeep(); }
 function openMap(on) {
   if (on === showMap) return; showMap = on; $('mapbox').classList.toggle('on', on);
-  if (on) { sights(false); MAP.x = player.x; MAP.z = player.z; MAP.s = Math.max(mapLeast(), Math.min(innerWidth, 900) / 900); MAP.mark = null; MAP.msg = ''; mapKeep(); mapSay(); if (!touch) { picking = true; if (document.pointerLockElement) document.exitPointerLock(); } }
+  if (on) { sights(false); MAP.x = player.x; MAP.z = player.z; MAP.s = Math.max(mapLeast(), Math.min(innerWidth, 900) / (mapCanvas.paint ? 1300 : 900)); MAP.mark = null; MAP.msg = ''; mapKeep(); mapSay(); if (!touch) { picking = true; if (document.pointerLockElement) document.exitPointerLock(); } }
   else { MAP.pts.clear(); MAP.drag = null; }
 }
 function mapSay() { $('mGo').disabled = !MAP.mark; $('mMsg').textContent = MAP.msg || (MAP.mark ? (world.streetAt?.(MAP.mark.x, MAP.mark.z) || world.zoneAt?.(MAP.mark.x, MAP.mark.z) || 'Marked') : 'Drag to move, ' + (touch ? 'pinch' : 'scroll') + ' to zoom, ' + (touch ? 'tap' : 'click') + ' to put a marker down'); }
-function mapPin(px, py) { let [x, z] = mapAt(px, py); for (const s of world.stops || []) if (Math.hypot(s.x - x, s.z - z) * MAP.s < 16) { x = s.x; z = s.z; } const q = world.safe ? world.safe(x, z) : null; MAP.mark = q && { x: q[0], z: q[1], y: q[2], yaw: q[3] }; MAP.msg = q ? '' : world.safe ? 'Nowhere to stand near there. Try a street.' : 'You can only walk here.'; mapSay(); }
-function mapGo() { const m = MAP.mark; if (!m) return; openMap(false); offBike(); world.leaveTube?.(); __ends.go(m.x, m.z, m.yaw, 0, m.y + .2); camera.fov = 62; camera.updateProjectionMatrix(); toast(world.streetAt?.(m.x, m.z) || world.zoneAt?.(m.x, m.z) || 'Here you are'); if (!touch) lock(); }
+function mapPin(px, py) { let [x, z] = mapAt(px, py); for (const s of world.stops || []) if (Math.hypot(s.x - x, s.z - z) * MAP.s < 16) { x = s.x; z = s.z; } const T = world.tiles, set = () => { const q = world.safe ? world.safe(x, z) : null; MAP.mark = q && { x: q[0], z: q[1], y: q[2], yaw: q[3] }; MAP.msg = q ? '' : world.safe ? 'Nowhere to stand near there. Try a street.' : 'You can only walk here.'; mapSay(); };
+  if (T && !world.inDocks(x)) { const n = MAP.asked = (MAP.asked || 0) + 1; MAP.mark = null; if (!T.has(x, z)) { MAP.msg = 'That is as far as the map goes. Try nearer the middle.'; return mapSay(); } T.hold = T.within(x, z, 70); MAP.msg = 'Looking for somewhere to stand…'; mapSay(); T.need(x, z, 70).then(() => { if (n === MAP.asked && showMap) set(); }); } else set(); }
+function mapGo() { const m = MAP.mark; if (!m) return; if (world.tiles) world.tiles.hold = []; openMap(false); offBike(); world.leaveTube?.(); __ends.go(m.x, m.z, m.yaw, 0, m.y + .2); camera.fov = 62; camera.updateProjectionMatrix(); toast(world.streetAt?.(m.x, m.z) || world.zoneAt?.(m.x, m.z) || 'Here you are'); if (!touch) lock(); }
 { const cv = $('bigmap'), spot = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) * cv.width / b.width, (e.clientY - b.top) * cv.height / b.height]; };
   cv.addEventListener('pointerdown', e => { const p = spot(e); try { cv.setPointerCapture(e.pointerId); } catch (x) { } MAP.pts.set(e.pointerId, p); if (MAP.pts.size === 1) MAP.drag = { p, moved: 0 }; else if (MAP.drag) MAP.drag.moved = 99; e.preventDefault(); });
   cv.addEventListener('pointermove', e => { const o = MAP.pts.get(e.pointerId); if (!o) return; const p = spot(e); if (MAP.pts.size === 1) { MAP.x -= (p[0] - o[0]) / MAP.s; MAP.z -= (p[1] - o[1]) / MAP.s; MAP.drag.moved += Math.hypot(p[0] - o[0], p[1] - o[1]); mapKeep(); }
@@ -324,12 +325,12 @@ function mapGo() { const m = MAP.mark; if (!m) return; openMap(false); offBike()
   $('mX').addEventListener('click', () => { openMap(false); if (!touch) lock(); }); }
 function drawBigMap(px, pz, yaw) {
   const cv = $('bigmap'), g = cv.getContext('2d'), [W, H] = mapFit(), s = MAP.s, X = x => W / 2 + (x - MAP.x) * s, Z = z => H / 2 + (z - MAP.z) * s; mapKeep();
-  g.fillStyle = '#0e0e12'; g.fillRect(0, 0, W, H); g.imageSmoothingEnabled = s < 1; g.drawImage(mapCanvas, X(-mapCanvas.OX), Z(-mapCanvas.OZ), mapCanvas.width * s, mapCanvas.height * s);
+  g.fillStyle = '#0e0e12'; g.fillRect(0, 0, W, H); g.imageSmoothingEnabled = s < 1; if (mapCanvas.paint) mapCanvas.paint(g, X, Z, s, MAP.x, MAP.z, Math.max(W, H) / 2 / s); else g.drawImage(mapCanvas, X(-mapCanvas.OX), Z(-mapCanvas.OZ), mapCanvas.width * s, mapCanvas.height * s);
   g.textAlign = 'center'; g.textBaseline = 'middle'; const word = (t, x, y, c = 'rgba(255,255,255,.88)', f = 'bold 11px Inter, Arial') => { g.font = f; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.7)'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
-  if (world.labels) for (const l of world.labels) word(l.name.toUpperCase(), X(l.x), Z(l.z)); else { const seen = new Set(); for (const b of world.blocks) { const key = b.zone + Math.round((b.x0 + b.x1) / 300); if (seen.has(key)) continue; seen.add(key); word(b.zone.toUpperCase(), X((b.x0 + b.x1) / 2), Z((b.z0 + b.z1) / 2)); } }
+  const said = []; if (world.labels) for (const l of world.labels) { const x = X(l.x), y = Z(l.z), n = l.name.toUpperCase(); if (x < -60 || y < -10 || x > W + 60 || y > H + 10) continue; g.font = 'bold 11px Inter, Arial'; const w = g.measureText(n).width / 2 + 7; if (said.some(p => Math.abs(p[0] - x) < p[2] + w && Math.abs(p[1] - y) < 17)) continue; said.push([x, y, w]); word(n, x, y); } else { const seen = new Set(); for (const b of world.blocks) { const key = b.zone + Math.round((b.x0 + b.x1) / 300); if (seen.has(key)) continue; seen.add(key); word(b.zone.toUpperCase(), X((b.x0 + b.x1) / 2), Z((b.z0 + b.z1) / 2)); } }
   // landmarks and public places by their real names: the big ones first, more as you zoom in, and never one on top of another
-  { const put = []; for (const q of world.named || []) { const x = X(q.x), y = Z(q.z); if (q.a < 1500 / (s * s) || x < -60 || y < -10 || x > W + 60 || y > H + 10) continue; g.font = '600 11px Inter, Arial'; const w = g.measureText(q.name).width / 2 + 5; if (put.some(p => Math.abs(p[0] - x) < p[2] + w && Math.abs(p[1] - y) < 14) || (world.stops || []).some(p => Math.abs(X(p.x) - x) < w + 34 && Math.abs(Z(p.z) + 8 - y) < 18)) continue; put.push([x, y, w]); word(q.name, x, y, q.k === 'park' ? '#b9d9a8' : '#e9dcc0', '600 11px Inter, Arial'); } }
-  for (const q of world.stops || []) { const x = X(q.x), y = Z(q.z); g.fillStyle = '#f4f0e6'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = q.c || '#d0312d'; g.stroke(); if (s > .55) word(q.name, x, y + 16, '#ffd9a0', '600 11px Inter, Arial'); }
+  { const put = [...said]; for (const q of world.named || []) { const x = X(q.x), y = Z(q.z); if (q.a < 1500 / (s * s) || x < -60 || y < -10 || x > W + 60 || y > H + 10) continue; g.font = '600 11px Inter, Arial'; const w = g.measureText(q.name).width / 2 + 5; if (put.some(p => Math.abs(p[0] - x) < p[2] + w && Math.abs(p[1] - y) < 14) || (world.stops || []).some(p => Math.abs(X(p.x) - x) < w + 34 && Math.abs(Z(p.z) + 8 - y) < 18)) continue; put.push([x, y, w]); word(q.name, x, y, q.k === 'park' ? '#b9d9a8' : '#e9dcc0', '600 11px Inter, Arial'); } }
+  for (const q of world.stops || []) { const x = X(q.x), y = Z(q.z); g.fillStyle = '#f4f0e6'; g.beginPath(); g.arc(x, y, s < .3 ? 3.5 : 7, 0, 7); g.fill(); g.lineWidth = s < .3 ? 2 : 3; g.strokeStyle = q.c || '#d0312d'; g.stroke(); if (s > .55) word(q.name, x, y + 16, '#ffd9a0', '600 11px Inter, Arial'); }
   if (MAP.mark) { const x = X(MAP.mark.x), y = Z(MAP.mark.z); g.fillStyle = '#ff5a3c'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 16, 8, Math.PI * .85, Math.PI * .15); g.lineTo(x, y); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y - 16, 3, 0, 7); g.fill(); }
   g.save(); g.translate(X(px), Z(pz)); g.rotate(-yaw); g.fillStyle = '#ffd200'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 9); g.lineTo(0, 5); g.lineTo(-8, 9); g.closePath(); g.stroke(); g.fill(); g.restore();
   if (world.attribution) { g.font = '11px Inter, Arial'; g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillText(world.attribution, W - 10, H - 12); }
@@ -364,7 +365,7 @@ addEventListener('keydown', e => {
   if (shot && started && shot.length > 1) { const r = world.refs[shot], w = r.walk; camera.fov = 62; camera.updateProjectionMatrix(); if (r.weather !== undefined) sceneWeather(r.weather); if (r.mood) __ends.mood(r.mood); __ends.go(w[0], w[1], w[3], w[4], w[2]); if (world.stage) world.stage(shot); toast(shot[0].toUpperCase() + shot.slice(1)); } // a sight: you stand there
   else if (shot && started) { lastShot = shot; sceneWeather(0); const r = world.refs[shot]; if (r.mood) __ends.mood(r.mood); if (world.stage) world.stage(shot); __ends.view(...r.pos, r.yaw, r.fov, r.pitch); toast('Video shot ' + shot); }
   if (freeCam && world && world.refs && /^(Key[WASD]|Arrow|Space)/.test(e.code)) { const p = camera.position; const w = (world.refs[lastShot] || {}).walk || [Math.max(-12.5, p.x), p.z]; __ends.go(w[0], w[1], w[3] ?? camera.rotation.y, w[4] ?? camera.rotation.x, w[2] ?? 0.3); camera.fov = 62; camera.updateProjectionMatrix(); }
-  if (e.code === 'KeyF' && !freeCam && !e.repeat) talk.press(player, peds.list, raining);
+  if (e.code === 'KeyF' && !freeCam && !e.repeat) talk.press(player, peds.list, raining) || world.tube?.pick();
   if (e.code === 'KeyV') { thirdPerson = !thirdPerson; toast(thirdPerson ? 'Third person' : 'First person'); }
   if (e.code === 'Escape' && picking) { picking = false; if (showMap) { openMap(false); lock(); } else pause(true); }
   if (e.code === 'KeyG' && !e.repeat && !touch) { if ($('goto').classList.contains('on')) { sights(false); lock(); } else { sights(true); if ($('goto').children.length) { picking = true; if (document.pointerLockElement) document.exitPointerLock(); } } }
@@ -393,8 +394,8 @@ const letGo = () => { for (const k in keys) keys[k] = false; stick.id = look.id 
 function pause(on) { halted = on; $('paused').style.display = on ? 'flex' : 'none'; if (on) { openMap(false); $('goto').classList.remove('on'); letGo(); hush(); } else if (started) startAudio(); }
 // the browser may say no for a second after Esc: ask once more, and until it says yes the pause screen stays up, so you are never stuck
 let lockTry = 0;
-function lock(again = true) { const no = () => { if (!started || locked || touch) return; pause(true); clearTimeout(lockTry); if (again) lockTry = setTimeout(() => { if (started && halted && !locked) lock(false); }, 1300); }; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(no); } catch (e) { no(); } }
-document.addEventListener('pointerlockerror', () => { if (started && !locked && !touch) pause(true); });
+function lock(again = true) { const no = () => { if (!started || locked || touch || picking || showMap) return; pause(true); clearTimeout(lockTry); if (again) lockTry = setTimeout(() => { if (started && halted && !locked) lock(false); }, 1300); }; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(no); } catch (e) { no(); } }
+document.addEventListener('pointerlockerror', () => { if (started && !locked && !touch && !picking && !showMap) pause(true); });
 function carryOn() { document.activeElement?.blur?.(); if (touch) pause(false); else { startAudio(); lock(); } }
 // back to the title screen. The place you are in stays loaded, so you can carry on; another place loads from scratch
 function mainMenu() { clearTimeout(lockTry); picking = false; $('goto').classList.remove('on'); started = false; halted = false; letGo(); hush(); openMap(false); $('paused').style.display = 'none'; document.body.classList.remove('playing'); $('start').style.display = 'flex'; $('go').textContent = 'Carry on'; status(''); if (document.pointerLockElement) document.exitPointerLock(); $('go').focus({ preventScroll: true }); }
@@ -428,16 +429,16 @@ for (const [id, code] of [['tV', 'KeyV'], ['tT', 'KeyT'], ['tR', 'KeyR'], ['tJ',
 
 // ---------------------------------------------------------------- player movement
 // ---------------------------------------------------------------- the bike
-// B gets you on wherever you are, and off again; it stays where you leave it. W pedals, S brakes, A and D or the mouse steer. It cannot come indoors.
+// B gets you on wherever you are, and off again; it stays where you leave it. W pedals, S brakes, A and D steer. The mouse only looks: the view turns with the bike, and stays where you point it. It cannot come indoors.
 const bike = { on: false, v: 0, h: 0, lean: 0, crank: 0, roll: 0, x: 0, z: 0, y: 0, g: null };
 function placeBike(dt) { const g = bike.g; if (!g) return; if (bike.on) { bike.x = player.x; bike.z = player.z; bike.y = player.y + eyeOff; } g.g.position.set(bike.x, bike.y, bike.z); g.g.rotation.set(0, bike.h + Math.PI, bike.on ? bike.lean : -.16, 'YXZ'); g.wheels.forEach(w => { w.rotation.x = bike.roll; }); g.crank.rotation.x = bike.crank; g.steer.rotation.y = bike.on ? bike.turn || 0 : .35; g.relight?.(); }
 function offBike() { if (!bike.on) return; bike.on = false; bike.v = 0; player.vx *= .3; player.vz *= .3; peds.player.pose = 'stand'; peds.player.tilt = 0; placeBike(0); }
 function bikeKey() {
   if (!world.bike) return; if (bike.on) { offBike(); toast('Parked. B to get back on'); return; } if (world.deep || indoors()) { toast('Not in here'); return; } if (!player.grounded || player.y > 1.2) { toast('Not up here'); return; }
-  const near = bike.g && bike.y > -50 && Math.hypot(bike.x - player.x, bike.z - player.z) < 3.5; bike.g ||= world.bike(); bike.on = true; bike.v = 0; bike.h = player.yaw; if (near) { player.x += (bike.x - player.x) * .6; player.z += (bike.z - player.z) * .6; } peds.player.pose = 'cycle'; audio.snd?.once('bell', .22, { bus: audio.snd.stepBus }); toast(near ? 'Back on' : 'Hire bike: W pedal, S brake, A and D steer'); placeBike(0);
+  const near = bike.g && bike.y > -50 && Math.hypot(bike.x - player.x, bike.z - player.z) < 3.5; bike.g ||= world.bike(); bike.on = true; bike.v = bike.w = 0; bike.h = player.yaw; if (near) { player.x += (bike.x - player.x) * .6; player.z += (bike.z - player.z) * .6; } peds.player.pose = 'cycle'; audio.snd?.once('bell', .22, { bus: audio.snd.stepBus }); toast(near ? 'Back on' : touch ? 'Hire bike: left thumb rides and steers, right thumb looks' : 'Hire bike: W pedal, S brake, A and D steer, mouse looks'); placeBike(0);
 }
 function steerBike(dt, fwd, strafe, run) {
-  player.yaw -= strafe * dt * 1.9 * Math.min(1, .35 + Math.abs(bike.v) / 5); let d = player.yaw - bike.h; d = ((d + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; const w = Math.max(-2.4, Math.min(2.4, d * 5)) * Math.min(1, .25 + Math.abs(bike.v) / 3); bike.h += w * dt;
+  const sp = Math.abs(bike.v), aim = -Math.max(-1, Math.min(1, strafe)) * Math.min(1.9, .7 + sp * .4) * Math.min(1, 9.5 / Math.max(sp, 1)); bike.w = (bike.w || 0) + (aim - (bike.w || 0)) * Math.min(1, dt * 7); const w = Math.abs(bike.w) < .004 ? 0 : bike.w; bike.h += w * dt; player.yaw += w * dt;
   const top = run ? 10.5 : 7.2, a = fwd > .1 ? bike.v < top * fwd ? 3.4 * (1.15 - bike.v / top) : -1.2 : fwd < -.1 ? bike.v > .2 ? -8 : bike.v > -1.2 ? -1.6 : 0 : bike.v > 0 ? -.9 : 1.5; bike.v += a * dt; if (Math.abs(fwd) < .1 && Math.abs(bike.v) < .08) bike.v = 0;
   bike.lean += (Math.max(-.42, Math.min(.42, w * bike.v * .055)) - bike.lean) * Math.min(1, dt * 7); bike.turn = (bike.turn || 0) + (Math.max(-.6, Math.min(.6, w * .28)) - (bike.turn || 0)) * Math.min(1, dt * 9); bike.roll += bike.v * dt / .34; if (fwd > .1) bike.crank += bike.v * dt / .34 / 2.6; player.vx = -Math.sin(bike.h) * bike.v; player.vz = -Math.cos(bike.h) * bike.v;
 }
@@ -477,8 +478,9 @@ function updatePlayer(dt) {
   if (ny + 1.8 > ceil) { ny = Math.min(ny, ceil - 1.8); player.vy = Math.min(player.vy, 0); }
   if (player.grounded && Math.abs(ny - player.y) < .6) eyeOff += player.y - ny; eyeOff *= Math.exp(-dt * 13); if (Math.abs(eyeOff) > .6) eyeOff = 0;
   const moved = Math.hypot(p.x - player.x, p.z - player.z);
-  player.x = p.x; player.z = p.z; player.y = ny;
-  { const b = (world.boundsAt && world.boundsAt(player.x)) || world.bounds || [-309, 309, -319, 134]; player.x = Math.max(b[0], Math.min(b[1], player.x)); player.z = Math.max(b[2], Math.min(b[3], player.z)); }
+  // the edge of the map only stops you going further out: it never moves you, which could put you inside a house standing on the line
+  const b = (world.boundsAt && world.boundsAt(player.x, player.z)) || world.bounds || [-309, 309, -319, 134], stay = (v, was, lo, hi) => Math.max(Math.min(lo, was), Math.min(Math.max(hi, was), v));
+  player.x = stay(p.x, player.x, b[0], b[1]); player.z = stay(p.z, player.z, b[2], b[3]); player.y = ny;
   // walk cycle + footsteps
   const speed = moved / Math.max(dt, 1e-4);
   if (bike.on) { if (speed < Math.abs(bike.v) * .6) bike.v *= Math.max(0, 1 - dt * 14); if (indoors() || world.deep || player.y < -.4) { const h = bike.h; offBike(); bike.x += Math.sin(h) * 1.6; bike.z += Math.cos(h) * 1.6; bike.y = world.phys.ground(bike.x, bike.z, .3); toast('No bikes inside'); } placeBike(dt); const q = peds.player; q.pos.set(player.x, player.y + eyeOff, player.z); q.yaw = bike.h + Math.PI; q.swing = 0; q.phase = bike.crank; q.tilt = bike.lean; stepAcc = .9; bobT = 0; return speed; }
@@ -557,6 +559,13 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   tick(dt);
 }
+// a place you have only just gone to: the picture stays dark until the streets round you are there, and you stand still until there is ground under you
+const veil = document.createElement('div'); veil.style.cssText = 'position:fixed;inset:0;background:#0b0a0f;color:#cfc8bd;display:flex;align-items:center;justify-content:center;font:600 15px Inter,Arial;letter-spacing:.04em;opacity:0;pointer-events:none;transition:opacity .25s;z-index:3'; document.body.appendChild(veil); let going = 0;
+function arriving() {
+  const T = world.tiles; if (!T || world.inDocks(player.x)) { if (going) { going = 0; veil.style.opacity = 0; } return false; } const firm = T.ready(player.x, player.z);
+  if (going && (T.whole(player.x, player.z, 140) || performance.now() - going > 20000 && firm)) { going = 0; veil.style.opacity = 0; if (player.y > -1 && player.y < 1.2) player.y = world.phys.ground(player.x, player.z, .3); player.vy = 0; world.refill?.(player.x, player.z); return false; }
+  if (!firm && !going) { going = performance.now(); } if (going && veil.style.opacity !== '1') { veil.style.transition = 'none'; veil.textContent = world.zoneAt(player.x, player.z) || 'London'; veil.style.opacity = 1; veil.offsetWidth; veil.style.transition = 'opacity .25s'; } return !firm || !!going;
+}
 function tick(dt) {
   t += dt;
   { const n = performance.now(); fpsAcc += Math.min(2, (n - fpsAt) / 1000); fpsAt = n; } fpsN++; if (fpsAcc > 0.5) { $('fps').textContent = Math.round(fpsN / fpsAcc) + ' fps'; fpsAcc = 0; fpsN = 0; }
@@ -564,9 +573,9 @@ function tick(dt) {
   peds.player.visible = thirdPerson;
   $('cross').style.visibility = thirdPerson ? 'hidden' : 'visible';
   if (active) world.before?.(dt, player);
-  const speed = active ? updatePlayer(dt) : 0;
+  const speed = active && !arriving(dt) ? updatePlayer(dt) : 0;
   updateCamera(dt, speed);
-  peds.update(dt, camera.position, player, traffic.cars); talk.update(dt, player, peds.list, world.phys, active && !freeCam && !showMap);
+  peds.update(dt, camera.position, player, traffic.cars); talk.update(dt, player, peds.list, world.phys, active && !freeCam && !showMap, world.tube?.canPick() && 'next train');
   traffic.camera = camera; traffic.update(dt, player);
   train.update(dt); if (world.tick) world.tick(dt, camera.position, active ? player : null); if (damp) { const e = camera.matrixWorld.elements, h = Math.hypot(e[8], e[10]) || 1; damp.wet.tick(dt, camera.position, -e[8] / h, -e[10] / h, world.lampList, damp.on, traffic.cars, null); damp.cones.tick(dt, camera.position, world.lampList, WET.uWet.value > .95); }
   updateLightPool(dt);
@@ -589,7 +598,7 @@ function tick(dt) {
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
   if (hudOn) drawRadar(player.x, player.z, player.yaw);
   if (showMap) drawBigMap(player.x, player.z, player.yaw);
-  listen(dt, speed); world.shops?.warm?.(renderer, camera);
+  world.lightUp?.(renderer); listen(dt, speed); world.shops?.warm?.(renderer, camera);
   renderFrame();
 }
 
@@ -638,7 +647,7 @@ $('pGo').addEventListener('click', carryOn); $('pMenu').addEventListener('click'
 for (const [id, k] of [['vSteps', 'steps'], ['vCity', 'city']]) { const el = $(id); el.value = Math.round(vol[k] * 100); el.addEventListener('input', () => { vol[k] = el.value / 100; if (audio.snd) audio.snd.setVol(k, vol[k]); try { localStorage.setItem('ends.vol', JSON.stringify(vol)); } catch (e) { } }); }
 // tiny console hook for poking around: __ends.go(x, z, yaw)
 window.__ends = { renderer, scene, audio, hear: HEAR, menu: mainMenu, state: () => ({ started, halted, locked, touch }),
-  player, go(x, z, yaw = player.yaw, pitch = 0, y = 0.3) { freeCam = false; if (y > -1) world.leaveTube?.(); player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; player.y = world.phys.ground(x, z, y); player.vy = 0; player.vx = 0; player.vz = 0; eyeOff = 0; },
+  player, go(x, z, yaw = player.yaw, pitch = 0, y = 0.3) { freeCam = false; if (world.tiles && !world.inDocks(x) && !world.tiles.whole(x, z, 140)) going = performance.now(); if (y > -1) world.leaveTube?.(); player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; player.y = world.phys.ground(x, z, y); player.vy = 0; player.vx = 0; player.vz = 0; eyeOff = 0; },
   bike, bikeKey, mouse, tp(v) { thirdPerson = v; }, time(i) { presetIdx = i; applyPreset(); }, mood(n) { const i = ORDER.indexOf(n); if (i >= 0 && i !== presetIdx) { presetIdx = i; applyPreset(); } }, rain(v) { setWeather(v ? 1 : 0, true); }, wet(v) { setWeather(v ? 2 : 0, true); },
   info() { return { ...lastInfo, geos: renderer.info.memory.geometries, zone: zoneName, meshes: scene.children.length }; },
   key(code, down) { keys[code] = down; },

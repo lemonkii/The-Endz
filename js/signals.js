@@ -7,11 +7,12 @@ const LENS = [[2.97, 1, .07, .03], [2.673, 1, .5, .04], [2.377, .08, 1, .42]]; /
 const near2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export class Signals {
-  constructor(scene, dot, rows, flow, light = true) { // rows: x, y, z, facing, size for every signal
+  // rows: x, y, z, facing, size for every signal. on: which lane each one stops and where, if that is known already. old: the signals this replaces, so nobody sees them change
+  constructor(scene, dot, rows, flow, light = true, on = null, old = null) {
     this.heads = []; this.groups = []; this.peds = []; this.flow = flow; this.t = 0; this.lane = new Map(); const o = {};
     for (let i = 0; i < rows.length; i += 5) this.heads.push({ x: rows[i], y: rows[i + 1], z: rows[i + 2], a: rows[i + 3], tx: -Math.sin(rows[i + 3]), tz: -Math.cos(rows[i + 3]), now: -1 });
     // which lane does each one stop? The one that passes just to its right, going away from its face
-    for (const h of this.heads) { let best = null, bd = 7; for (const l of flow.lanes) { if (l.dead0) continue; const f = l.first, b = l.last; if (Math.min(f[0], b[0]) - 30 > h.x || Math.max(f[0], b[0]) + 30 < h.x || Math.min(f[1], b[1]) - 30 > h.z || Math.max(f[1], b[1]) + 30 < h.z) continue; const s = l.path.near(h.x, h.z); l.path.at(s, o); const d = Math.hypot(o.x - h.x, o.z - h.z); if (d < bd && Math.sin(o.a) * h.tx + Math.cos(o.a) * h.tz > .8) { bd = d; best = { l, s, x: o.x, z: o.z }; } } h.on = best; }
+    if (on) this.heads.forEach((h, i) => { const l = flow.byId.get(on[i][0]); h.on = null; if (l) { l.path.at(on[i][1], o); h.on = { l, s: on[i][1], x: o.x, z: o.z }; } }); else for (const h of this.heads) { let best = null, bd = 7; for (const l of flow.lanes) { if (l.dead0) continue; const f = l.first, b = l.last; if (Math.min(f[0], b[0]) - 30 > h.x || Math.max(f[0], b[0]) + 30 < h.x || Math.min(f[1], b[1]) - 30 > h.z || Math.max(f[1], b[1]) + 30 < h.z) continue; const s = l.path.near(h.x, h.z); l.path.at(s, o); const d = Math.hypot(o.x - h.x, o.z - h.z); if (d < bd && Math.sin(o.a) * h.tx + Math.cos(o.a) * h.tz > .8) { bd = d; best = { l, s, x: o.x, z: o.z }; } } h.on = best; }
     const at = new Map(), J = new Map(); // junctions with lights, close ones worked as one
     for (const l of flow.lanes) if (!l.dead0 && !l.inner && flow.jn.has(l.b)) { const j = flow.jn.get(l.b); (at.get(j) || at.set(j, []).get(j)).push(l); }
     for (const h of this.heads) { const q = h.on; if (!q) continue; const j = flow.jn.get(q.l.b), end = q.l.path.len - q.s; if (j && at.has(j) && end < 26) { h.j = j; if (!J.has(j)) J.set(j, { js: [j], lanes: at.get(j), heads: [] }); J.get(j).heads.push(h); } }
@@ -21,7 +22,8 @@ export class Signals {
       g.len = [GREEN[0], g.n[1] ? GREEN[1] : 5]; g.round = g.len[0] + g.len[1] + 2 * REST; g.off = Math.abs(Math.sin(main.last[0] * 12.9 + main.last[1] * 78.2)) * g.round; this.groups.push(g); }
     // the rest are crossings: heads close together work as one
     const rest = this.heads.filter(h => h.p === undefined); for (const h of rest) { let c = this.peds.find(c => c.heads.some(q => near2(q, h) < 20)); if (!c) this.peds.push(c = { heads: [], t: -20 - Math.random() * 40, ask: 0, s: 2 }); c.heads.push(h); h.ped = c; }
-    if (light) this.draw(scene, dot);
+    if (old) { this.t = old.t; for (const c of this.peds) { const q = old.peds.find(p => near2(p.heads[0], c.heads[0]) < 1); if (q) { c.t = q.t; c.ask = q.ask; c.s = q.s; } } if (old.mesh) { scene.remove(old.mesh); old.mesh.geometry.dispose(); old.mesh.material.dispose(); } }
+    if (light && this.heads.length) this.draw(scene, dot);
   }
   // what phase p of a junction shows: 0 red, 1 red and amber, 2 green, 3 amber
   show(g, p) { let t = (this.t + g.off) % g.round; if (p) { t -= g.len[0] + REST; if (t < 0) t += g.round; } return t < g.len[p] ? 2 : t < g.len[p] + AMBER ? 3 : t > g.round - READY ? 1 : 0; }

@@ -60,9 +60,10 @@ export class Talk {
     if (this.who && this.who !== p) this.drop(); this.who = p; this.left = 1.6 + s.length * .055; this.say.textContent = s; this.say.classList.add('on'); p.talk = me; if (!p.walk && ['stand', 'pocket'].includes(p.pose)) { p.was = p.pose; p.pose = 'talk'; } return s;
   }
   drop() { const p = this.who; if (!p) return; p.talk = null; if (p.was) { p.pose = p.was; p.was = null; } this.who = null; this.say.classList.remove('on'); }
-  update(dt, me, list, phys, on) {
+  // alt: something else F does here (choosing a train), or nothing
+  update(dt, me, list, phys, on, alt) {
     this.t += dt; if (this.who) { this.left -= dt; const p = this.who; if (this.left <= 0 || !on || p.out || !p.visible || Math.hypot(p.pos.x - me.x, p.pos.z - me.z) > 5) this.drop(); }
-    if ((this.tick = (this.tick || 0) - dt) > 0) return; this.tick = .12; const n = on ? this.find(me, list, phys) : null; if (n !== this.near) { this.near = n; } this.act.classList.toggle('on', !!n && !this.who); this.btn.classList.toggle('on', !!n);
+    if ((this.tick = (this.tick || 0) - dt) > 0) return; this.tick = .12; const n = on ? this.find(me, list, phys) : null; if (n !== this.near) { this.near = n; } const w = n ? 'talk' : on && alt || ''; if (w && w !== this.word) { this.word = w; this.act.lastChild.nodeValue = w; this.btn.textContent = n ? 'Talk' : 'Train'; } this.act.classList.toggle('on', !!w && !this.who); this.btn.classList.toggle('on', !!w);
   }
 }
 // called for everyone each frame, after they have moved: whoever is being spoken to stands still and faces you, then goes back to what they were doing

@@ -205,6 +205,7 @@ export class Phys {
       }
     return c;
   }
+  remove(c) { const ex = Math.abs(c.hw * c.cs) + Math.abs(c.hd * c.sn), ez = Math.abs(c.hw * c.sn) + Math.abs(c.hd * c.cs), S = this.cell; for (let i = Math.floor((c.x - ex) / S); i <= Math.floor((c.x + ex) / S); i++) for (let j = Math.floor((c.z - ez) / S); j <= Math.floor((c.z + ez) / S); j++) { const k = i * 73856 + j, l = this.grid.get(k), n = l ? l.indexOf(c) : -1; if (n < 0) continue; if (l.length === 1) this.grid.delete(k); else { l[n] = l[l.length - 1]; l.pop(); } } }
   near(x, z) { return this.grid.get(Math.floor(x / this.cell) * 73856 + Math.floor(z / this.cell)) || []; }
   local(c, x, z) { const dx = x - c.x, dz = z - c.z; return [dx * c.cs - dz * c.sn, dx * c.sn + dz * c.cs]; }
   ground(x, z, feet, step = 0.45) {

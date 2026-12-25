@@ -8,6 +8,7 @@ import { REFS as RREFS } from './river.js';
 import map from './data/shots-map.js';
 import rmap from './data/river-map.js';
 
+export const DOCK = 12000; map.PL.L = [map.PL.L[0], map.PL.L[1], DOCK, map.PL.L[3], map.PL.L[4]]; // the docks of the video stand apart from the real city, well to the east
 const D = Math.PI / 180, P = Math.PI, A = rmap.pos, NF = A.N[2];
 const T = Object.fromEntries(Object.entries(map.PL).map(([n, [x0, y0, X, Z, p]]) => { const c = Math.cos(p * D), s = Math.sin(p * D); return [n, { p: p * D, to: (x, y) => [X + (x - x0) * c + (y - y0) * s, Z + (x - x0) * s - (y - y0) * c], from: (X_, Z_) => { const a = X_ - X, b = Z_ - Z; return [x0 + a * c + b * s, y0 + a * s - b * c]; } }]; }));
 export const TINTS = { bus_bits: 1.4, cut_tree: 1.8, cut_tree_s: 1.7, cut_tree_d: 2.2, road_hs_d: .62, cut_autumn: 1.7 };
@@ -16,7 +17,7 @@ const inPoly = (q, x, y) => { let r = false; for (let i = 0, j = q.length - 1; i
 
 export function shots(scene, kit, people, cars, lights, phys, crowd, flow, rail, dot, reds, boats) {
   // ---- floors that are not at street level
-  const base = (x, z) => { if (x > 1300) { const [a] = T.L.from(x, z); return a > 22.7 && a < 31.5 ? -.08 : .05; } if (x > 900 && z > 520 && z < 600) { const [a, b] = T.N.from(x, z); if (inPoly(map.N, a, b)) return NF; } return null; };
+  const base = (x, z) => { if (x > DOCK - 400) { const [a] = T.L.from(x, z); return a > 22.7 && a < 31.5 ? -.08 : .05; } if (x > 900 && z > 520 && z < 600) { const [a, b] = T.N.from(x, z); if (inPoly(map.N, a, b)) return NF; } return null; };
   // ---- camera spots
   const refs = {}, at = { K: 'K', M: 'M', J: 'JI', I: 'JI', P: 'P', O: 'O', N: 'N', Q: 'Q', L: 'L' };
   for (const [k, n] of Object.entries(at)) { const r = SREFS[k] || RREFS[k], t = T[n], w = r.walk, [x, z] = t.to(r.pos[0], -r.pos[2]), [u, v] = t.to(w[0], -w[1]); refs[k] = { ...r, pos: [x, r.pos[1], z], yaw: r.yaw - t.p, walk: [u, v, w[2], (w[3] ?? r.yaw) - t.p, w[4] ?? r.pitch] }; }
@@ -55,7 +56,7 @@ export function shots(scene, kit, people, cars, lights, phys, crowd, flow, rail,
   const traffic = { cars: [...flow.cars, ...roads.cars], flow, get camera() { return flow.camera; }, set camera(c) { flow.camera = roads.camera = c; }, update(dt, me) { flow.update(dt, me); jcar.max = Math.min(5.5, Math.max(0, (jcar.home.path.len - 1.2 - jcar.s) * .7)); roads.update(dt, me); } };
 
   // ---- water in the dock, the boat, the wet cobbles
-  const [bx, bz] = T.L.to(151, 55), dock = water(scene, new THREE.PlaneGeometry(224, 236), [bx, -1.6, bz]); dock.near = cam => cam.position.x > 1290;
+  const [bx, bz] = T.L.to(151, 55), dock = water(scene, new THREE.PlaneGeometry(224, 236), [bx, -1.6, bz]); dock.near = cam => cam.position.x > DOCK - 400;
   const cob = new THREE.Group(); { const [x, z] = T.P.to(0, 0); cob.position.set(x, 0, z); cob.rotation.y = -T.P.p; scene.add(cob); } cob.updateMatrixWorld(true); const shine = wet(cob, new URL('../assets/river/height_cobbles.png', import.meta.url).href, cob);
 
   // the towers are 600 m off, so their size is set for each place they are seen from: the roof bar, the river, the docks themselves
@@ -66,7 +67,7 @@ export function shots(scene, kit, people, cars, lights, phys, crowd, flow, rail,
   const fade = document.createElement('div'); fade.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .28s;z-index:4'; document.body.appendChild(fade);
   const door = (n, x, y, h, m, u, v, k, a) => { const [X, Z] = T[n].to(x, y), [U, V] = T[m].to(u, v); return { x: X, z: Z, y: h, to: [U, V, k, a * D - P / 2 - T[m].p] }; }, out = ([x, y, a], d) => [x + d * Math.cos(a * D), y + d * Math.sin(a * D)], [t0, t1] = A.tun, [b0, b1] = A.bar;
   const doors = [door('T', t0[0], t0[1], 0, 'L', ...out(t1, 1.5), .1, t1[2]), door('L', t1[0], t1[1], 0, 'T', ...out(t0, 1.5), .1, t0[2]), door('N', b0[0], b0[1] - .5, 0, 'N', b1[0], b1[1] - 1.2, NF + .05, -90), door('N', b1[0], b1[1] + .4, NF, 'N', b0[0], b0[1] + 1.6, .1, 90)]; let going = null;
-  const tick = (dt, cam, me) => { if (cam.x > 1290) dock.material.uniforms.uTime.value += dt; size(cam.x > 1290 ? 1 : cam.x > 900 && cam.y > 14 ? 1.24 : .86); if (!me) return;
+  const tick = (dt, cam, me) => { if (cam.x > DOCK - 400) dock.material.uniforms.uTime.value += dt; if (!me) return;
     if (going) { going.t -= dt; if (going.t <= 0 && !going.done) { const [x, z, y, a] = going.to; me.x = x; me.z = z; me.y = y; me.vx = me.vz = me.vy = 0; me.yaw = a; going.done = true; fade.style.opacity = 0; } if (going.t < -.5) going = null; return; }
     for (const d of doors) if (Math.hypot(me.x - d.x, me.z - d.z) < .95 && Math.abs(me.y - d.y) < 1.5) { going = { to: d.to, t: .32 }; fade.style.opacity = 1; break; } };
 
@@ -75,6 +76,6 @@ export function shots(scene, kit, people, cars, lights, phys, crowd, flow, rail,
   const DRIVE = { K: on('K', [['saloon80', 4.4, 18.4, 4.4, 0], ['moped', 4.4, 5.4, 4.4, 0, 1.5], ['bus', 4.4, 150, 4.4, 0], ['cab', 4.4, 100, 4.4, 0], ['hatch', .8, 29, .8, 60], ['bus', .8, 84, .8, 99]]), M: on('M', [['bus', 4.4, 150, 4.4, 0], ['cab', 4.4, 100, 4.4, 0], ['cab', .8, 159, .8, 200], ['hatch', .8, 40, .8, 90]]) };
   const TRAIN = { J: ['JI', 40, 100], I: ['JI', 118, 40], K: ['JI', 60, 0], M: ['JI', 60, 0] };
   const stage = s => { if (!refs[s]) return; for (const p of more.list) if (!p.att) more.reset(p); for (const v of roads.cars) roads.reset(v); flow.stage(DRIVE[s] || [], refs[s].pos[0], refs[s].pos[2]); if (s === 'J') jcar.go = true; if (TRAIN[s]) { const [n, a, b] = TRAIN[s]; rail.stage(...T[n].to(a, 85), ...T[n].to(b, 85)); } if (s === 'Q') boats.reset(); };
-  const zone = (x, z, y) => { if (x > 1300) return x > 1375 ? 'Harbour Steps' : 'Canary Wharf Docks'; if (x > 900 && z > 500 && z < 620) { const [a, b] = T.N.from(x, z); if (inPoly(map.N, a, b)) return 'The Skylight'; if (z > 520) return 'Chambers Wharf'; } const [a, b] = T.JI.from(x, z); if (a > 49.4 && a < 188 && b > -20 && b < 80) return 'Arch Row'; const [c, d] = T.P.from(x, z); return c > -565 && c < -527 && d > 239 && d < 259 ? 'Lantern Court' : null; };
+  const zone = (x, z, y) => { if (x > DOCK - 400) return x > DOCK + 45 ? 'Harbour Steps' : 'Canary Wharf Docks'; if (x > 900 && z > 500 && z < 620) { const [a, b] = T.N.from(x, z); if (inPoly(map.N, a, b)) return 'The Skylight'; if (z > 520) return 'Chambers Wharf'; } const [a, b] = T.JI.from(x, z); if (a > 49.4 && a < 188 && b > -20 && b < 80) return 'Arch Row'; const [c, d] = T.P.from(x, z); return c > -565 && c < -527 && d > 239 && d < 259 ? 'Lantern Court' : null; };
   return { T, refs, base, stage, tick, zone, peds, traffic, more, roads, dock, shine, red, doors, objs: [...more.list.filter(p => !p.att).map(p => p.g), ...roads.cars.map(c => c.g)], land: map.PL.L };
 }
