@@ -70,7 +70,7 @@ export class Sound {
     if (this.off || this.ctx.state !== 'running') return; const T = this.ctx.currentTime; this.t += dt; if ((this.scan += dt) < .06) return; dt = this.scan; this.scan = 0;
     this.still = E.moving ? 0 : this.still + dt; const inn = E.room ? 1 : 0, high = clamp((E.y - 5) / 18, 0, 1);
     this.bg.gain.setTargetAtTime(this.vol.city * (this.still < .35 ? .8 : 1), T, .5); // the city leans back a little while you walk
-    const K = E.club; U = E.tube; this.street.gain.setTargetAtTime(U ? .03 : K && K.deep ? .34 * (1 - .92 * K.deep) : inn ? .34 : 1, T, .12); this.jukebox(K);
+    const K = E.club, U = E.tube; this.street.gain.setTargetAtTime(U ? .03 : K && K.deep ? .34 * (1 - .92 * K.deep) : inn ? .34 : 1, T, .12); this.jukebox(K);
     { const sp = U ? U.v : 0, by = U ? U.riding ? 1 : clamp(1 - (U.d - 25) / 170, 0, 1) : 0; this.level('tube_air', U ? .42 : 0, .5, this.room); const r = this.level('tube_run', sp > .02 ? (U.riding ? .62 : .85) * Math.pow(sp, .8) * by * by : 0, .25, this.room, 700 + 5000 * sp * by); if (r) r.s.playbackRate.setTargetAtTime(.62 + .42 * sp, T, .2); const c = this.level('tube_clack', U && U.riding ? .5 * sp : 0, .3, this.room, 5200); if (c) c.s.playbackRate.setTargetAtTime(.55 + .5 * sp, T, .2);
       if (U) for (const q of U.cues.splice(0)) if (q === 'pips') this.pips(); else this.once('tube_' + q, U.riding ? .55 : .8, { bus: this.room, hz: U.riding ? 5200 : 12000 }); }
     { const b = this.level('bike_roll', E.bike > .4 ? clamp(E.bike / 9, .15, 1) * .55 : 0, .15, this.stepBus); if (b) b.s.playbackRate.setTargetAtTime(.7 + .5 * clamp(E.bike / 9, 0, 1.2), T, .15); } this.wall.frequency.setTargetAtTime(inn ? 520 : 16000, T, .1);

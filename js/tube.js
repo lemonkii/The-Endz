@@ -18,7 +18,7 @@ export class Tube {
     this.stops = ORDER.map(k => sites.find(s => s[0] === k)).filter(Boolean).map(([key, name, x, z, a]) => ({ key, name, x, z, a, c: Math.cos(a), s: Math.sin(a) })); this.i = 0; this.inside = false; this.deep = false; this.k = 0; this.t = 0; this.wait = 5; this.doors = 0; this.state = 'away'; this.y = -170; this.v = 0; this.riding = false; this.base = null; this.told = ''; this.say = null; this.bell = 0; this.cues = [];
     const part = kit.parts, far = o => { o.traverse(m => { m.layers.enable(1); m.userData.moves = true; }); return o; };
     // ---- on the street
-    this.kiosks = this.stops.map(q => { const g = new THREE.Group(); g.name = 'kiosk_' + q.key; g.add(part.kiosk.clone(), part['kname_' + q.key]); g.position.set(q.x, 0, q.z); g.rotation.y = q.a; g.userData.moves = true; scene.add(g); return g; });
+    this.kiosks = this.stops.map(q => { const g = new THREE.Group(); g.name = 'kiosk_' + q.key; g.add(part.kiosk.clone(), part['kname_' + q.key]); g.position.set(q.x, 0, q.z); g.rotation.y = q.a; g.userData.moves = true; const lid = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 2.94), new THREE.MeshBasicMaterial({ color: 0x0b0a0a })); lid.rotation.x = -P / 2; lid.position.set(3.7, -.4, 0); lid.name = 'lid'; g.add(lid); g.lid = lid; scene.add(g); return g; }); // from far off the stairs are not drawn, only the dark they go down into
     // ---- below: its light is its own, whatever the time of day upstairs
     const U = this.U = { uSide: { value: new THREE.Vector3(.075, .070, .058) }, uUp: { value: new THREE.Vector3(.09, .085, .07) }, uOwn: { value: 1.15 }, uAdd: { value: new THREE.Vector3() }, uKey: { value: new THREE.Vector3() }, uKeyDir: { value: new THREE.Vector3(0, 1, 0) }, fogColor: { value: new THREE.Color(.006, .006, .007) }, fogNear: { value: 26 }, fogFar: { value: 150 } }, seen = new Map();
     const own = o => { o.traverse(m => { if (!m.isMesh) return; if (!seen.has(m.material)) { const c = m.material.clone(); c.uniforms = { ...m.material.uniforms, ...U }; c.fog = false; seen.set(m.material, c); } m.material = seen.get(m.material); }); return far(o); };
@@ -74,10 +74,10 @@ export class Tube {
   light(k) { const [s, q, o] = this.base, A = AMBIENT, m = (v, a, b) => v.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k); m(A.uSide.value, s, [.10, .095, .08]); m(A.uUp.value, q, [.12, .115, .095]); A.uOwn.value = o + (1.1 - o) * k; this.k = k; }
   tick(dt, me, cam, camera, lights) {
     this.t += dt; this.cam = camera; const was = this.inside; if (me) { if (this.inside) { if (me.y > -.25) this.inside = false; } else if (me.y < -.3 && this.at(me.x, me.z, me.y)) this.inside = true; }
-    for (let i = 0; i < this.stops.length; i++) this.kiosks[i].visible = Math.hypot(cam.x - this.stops[i].x, cam.z - this.stops[i].z) < 260;
+    for (let i = 0; i < this.stops.length; i++) this.kiosks[i].lid.visible = !(i === this.i && this.g.visible), this.kiosks[i].visible = Math.hypot(cam.x - this.stops[i].x, cam.z - this.stops[i].z) < 260;
     if (!this.inside) { let b = this.i, d = 1e9; this.stops.forEach((q, i) => { const e = Math.hypot(cam.x - q.x, cam.z - q.z); if (e < d) { d = e; b = i; } }); if (b !== this.i) this.move(b); this.g.visible = d < 45; }
     else this.g.visible = true;
-    const [u] = this.from(cam.x, cam.z), on = this.inside; this.low.visible = on || this.g.visible && u > -7 && u < 8 && cam.y < 3;
+    const [u] = this.from(cam.x, cam.z), on = this.inside; this.low.visible = on || this.g.visible && u > -9 && u < 9 && cam.y < 12;
     if (on !== was) { for (const p of this.den.list) { p.out = !on; p.visible = on; } if (!on) { this.left = true; if (camera) camera.layers.set(0); this.deep = false; this.state = 'away'; this.wait = 5; this.y = -190; this.place(); } else this.wait = Math.max(this.wait, 4); }
     const k = on ? clamp((u - 1.5) / 7, 0, 1) : 0; if (this.base && (k > 0 || this.k > 0)) this.light(k); if (!on) return;
     lights.length = 0; for (const l of this.lights) if (l[3] > 0 && Math.hypot(l[0] - cam.x, l[2] - cam.z) < 40) lights.push(l);
