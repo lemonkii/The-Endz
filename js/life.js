@@ -29,9 +29,16 @@ const POSE = {
   dance: [['foreL', .16, 0, .05], ['foreR', .2, 0, -.05]],
   cycle: [['spine', -.24, 0, 0], ['chest', -.08, 0, 0], ['head', .24, 0, 0], ['armL', .74, 0, .10], ['armR', .74, 0, -.10], ['foreL', .62, 0, -.06], ['foreR', .62, 0, .06], ['handL', -.2, 0, 0], ['handR', -.2, 0, 0]],
   sit: [['thighL', 1.45, 0, -.12], ['thighR', 1.5, 0, .14], ['shinL', -1.35, 0, 0], ['shinR', -1.2, 0, 0], ['armL', .55, 0, -.12], ['armR', .5, 0, .12], ['foreL', .75, 0, .2], ['foreR', .85, 0, -.2], ['spine', .16, 0, 0]],
+  // sitting on the ground, in a deckchair, holding a pint, taking a picture
+  lounge: [['spine', .06, 0, 0], ['head', -.42, 0, 0], ['armL', -1.10, 0, -.16], ['armR', -1.10, 0, .16], ['thighL', .86, 0, -.10], ['thighR', 1.50, 0, .12], ['shinL', -.06, 0, 0], ['shinR', -1.55, 0, 0], ['footL', .2, 0, 0], ['footR', .5, 0, 0]],
+  cross: [['spine', -.16, 0, 0], ['chest', -.10, 0, 0], ['head', .10, 0, 0], ['armL', .55, 0, -.10], ['armR', .50, 0, .10], ['foreL', .62, 0, .35], ['foreR', .70, 0, -.35], ['thighL', 1.36, 0, -.80], ['thighR', 1.36, 0, .80], ['shinL', -2.05, 0, 0], ['shinR', -2.05, 0, 0]],
+  deck: [['spine', .02, 0, 0], ['head', -.40, 0, 0], ['armL', .18, 0, -.10], ['armR', .15, 0, .10], ['foreL', .92, 0, .28], ['foreR', .98, 0, -.28], ['thighL', 1.02, 0, -.09], ['thighR', 1.06, 0, .10], ['shinL', -1.12, 0, 0], ['shinR', -1.24, 0, 0], ['footL', -.06, 0, 0]],
+  pint: [['armL', -.08, 0, -.12], ['foreL', .40, 0, .22], ['armR', .30, 0, .10], ['foreR', 1.42, 0, -.22], ['handR', 0, 0, 0]],
+  snap: [['armL', 1.05, 0, .10], ['armR', 1.05, 0, -.10], ['foreL', 1.62, 0, .42], ['foreR', 1.62, 0, -.42], ['head', -.02, 0, 0], ['thighL', .08, 0, -.05]],
   ride: [['thighL', 1.5, 0, -.16], ['thighR', 1.5, 0, .16], ['shinL', -1.45, 0, 0], ['shinR', -1.45, 0, 0], ['armL', .33, 0, -.33], ['armR', .33, 0, .33], ['foreL', 1.20, 0, .2], ['foreR', 1.20, 0, -.2], ['spine', .12, 0, 0]],
   pillion: [['thighL', 1.35, 0, -.36], ['thighR', 1.35, 0, .36], ['shinL', -1.6, 0, 0], ['shinR', -1.6, 0, 0], ['armL', .46, 0, -.11], ['armR', .46, 0, .11], ['foreL', .98, 0, .47], ['foreR', .98, 0, -.47], ['spine', .08, 0, 0]],
 };
+const LOW = { lounge: [.12, 0, .70], cross: [.12, 0, 0], deck: [.36, -.10, .52] }; // poses near the ground: height of the hips, how far forward, how far they lean back
 export const BEAT = { v: 0 }; // where the club's music has got to, in beats
 const WALK = 1.36; // metres in one full cycle of two steps
 const LANE = .28; // people keep to one side of the path
@@ -65,9 +72,9 @@ export class Crowd {
     const R = p.rig; b.root.position.set(0, R.root, 0);
     if (s > .02) this.walk_(p, s);
     else if (p.pose === 'cycle') { b.root.position.y = .97 - R.top; b.root.position.z = -.20; b.root.rotation.z = -(p.tilt || 0); for (const [n, o] of [['L', 0], ['R', Math.PI]]) { const th = p.phase + o, f = .16 + .165 * Math.sin(th), h = .97 - .30 - .165 * Math.cos(th) - R.ank * .85, d = Math.min(Math.hypot(f, h), (R.a + R.b) * .9985), hip = Math.atan2(f, h) + Math.acos(Math.min(1, (R.a * R.a + d * d - R.b * R.b) / (2 * R.a * d))), bend = Math.PI - Math.acos(Math.max(-1, (R.a * R.a + R.b * R.b - d * d) / (2 * R.a * R.b))); set('thigh' + n, hip, 0, n === 'L' ? -.03 : .03); set('shin' + n, -bend); set('foot' + n, bend - hip - .12 * Math.sin(th)); } }
-    else { if (p.pose === 'sit') b.root.position.y = .50; b.chest.rotation.x += br * .018; if (p.pose !== 'sit' && p.pose !== 'ride' && p.pose !== 'pillion') { this.weight_(p, t, sway); }
+    else { const low = LOW[p.pose]; if (p.pose === 'sit') b.root.position.y = .50; if (low) { b.root.position.set(0, low[0], low[1]); b.root.rotation.x = -low[2]; } b.chest.rotation.x += br * .018; if (!low && p.pose !== 'sit' && p.pose !== 'ride' && p.pose !== 'pillion') { this.weight_(p, t, sway); }
       if (p.pose === 'dance') { this.dance_(p); return; }
-      b.head.rotation.y += Math.sin(t * .31 + p.seed * 7) * .28; if (p.pose === 'talk') b.foreR.rotation.x += Math.sin(t * 2.1 + p.seed) * .18; }
+      if (p.pose === 'pint') { const u = (t * .075 + p.seed) % 1, k = p.sip = u < .16 ? Math.sin(u / .16 * Math.PI) ** .7 : 0; b.armR.rotation.x -= k * .42; b.foreR.rotation.x -= k * .62; b.head.rotation.x -= k * .16; } b.head.rotation.y += Math.sin(t * .31 + p.seed * 7) * (p.pose === 'snap' ? .02 : p.sip ? .05 : .28); if (p.pose === 'talk') b.foreR.rotation.x += Math.sin(t * 2.1 + p.seed) * .18; }
   }
   // nobody stands like a post: the weight is on one leg, that hip is up and out, the other knee is soft and its foot a little forward, and the shoulders tip back the other way. Every so often it changes over
   weight_(p, t, sway) {

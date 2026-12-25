@@ -38,6 +38,12 @@ const SAY = {
 };
 const CSS = '#say{left:50%;bottom:13vh;transform:translateX(-50%);max-width:min(640px,86vw);text-align:center;font:600 clamp(17px,2.1vw,24px)/1.35 Inter,system-ui,sans-serif;color:#f2eee6;text-shadow:2px 0 0 #000,-2px 0 0 #000,0 2px 0 #000,0 -2px 0 #000,2px 2px 0 #000,-2px 2px 0 #000,0 0 10px rgba(0,0,0,.7);opacity:0;transition:opacity .15s}#act{left:50%;bottom:8vh;transform:translateX(-50%);font:600 13px/1 Inter,system-ui,sans-serif;color:#f2eee6;background:rgba(0,0,0,.6);padding:8px 12px;opacity:0;transition:opacity .15s}#act b{color:#140c02;background:#ffb347;padding:2px 7px;margin-right:7px}#say.on,#act.on{opacity:1}body.touch #act{display:none!important}body.touch.playing #tF:not(.on){display:none}#tF{border-color:#ffb347!important}@media(max-width:700px){#say{bottom:34vh;font-size:18px}#act{bottom:29vh}}';
 
+// the people in the scenes from the London video (scenes.js)
+Object.assign(SAY, {
+  at_park: ['Four quid for a deckchair. I am not getting up till I have had my four quid.', 'Mind the rug.', 'That swan has been looking at my sandwich.', 'Technically I am in a meeting.', 'Best view in London, and we only came for the shade.', 'It said rain. It always says rain.'],
+  at_pub: ['I said one. That was three ago.', 'Do not mention work. We have been out here an hour mentioning work.', 'Whose round is it? Exactly.', 'My train is at ten past. There is always another ten past.', 'You cannot get a seat, so we have called it standing.', 'Seven pound twenty. For that. Look at it.'],
+  at_phone: ['Has anyone ever made a call from one of these?', 'Do not go in. Trust me.', 'Is the clock in? Get the clock in.', 'One more. Your eyes were shut.', 'We walked all this way for a phone box.'],
+});
 export class Talk {
   constructor() {
     const el = (id, tag = 'div', c = 'hud') => { const e = document.createElement(tag); e.id = id; e.className = c; document.body.appendChild(e); return e; };
@@ -51,7 +57,7 @@ export class Talk {
     return best;
   }
   kind(p, list, rain) {
-    if (p.role && SAY[p.role]) return p.role; if (p.name === 'doorman') return 'doorman'; if (p.pose === 'phone') return 'phone'; if (p.pose === 'sit') return 'sit'; if (p.pos.y > 3) return 'roof';
+    if (p.role && SAY[p.role]) return p.role; if (p.scene) return 'at_' + p.scene; if (p.name === 'doorman') return 'doorman'; if (p.pose === 'phone') return 'phone'; if (p.pose === 'sit') return 'sit'; if (p.pos.y > 3) return 'roof';
     if (!p.walk && list.some(o => o.name === 'doorman' && Math.hypot(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 14)) return 'queue'; return rain && Math.random() < .5 ? 'rain' : 'street';
   }
   line(k) { let b = this.bag[k]; if (!b?.length) { b = this.bag[k] = SAY[k].map((_, i) => i); for (let i = b.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [b[i], b[j]] = [b[j], b[i]]; } if (b.length > 1 && b[b.length - 1] === this.last?.[k]) b.reverse(); } const i = b.pop(); (this.last ||= {})[k] = i; return SAY[k][i]; }   // every line once before any comes round again
@@ -68,6 +74,6 @@ export class Talk {
 }
 // called for everyone each frame, after they have moved: whoever is being spoken to stands still and faces you, then goes back to what they were doing
 export function heed(p, dt) {
-  if (p.talk) { p.turned = 1; if (p.walk) { p.sp = p.held = 0; p.wait = .35; p.swing -= p.swing * Math.min(1, dt * 7); } if (p.pose === 'sit' || p.pose === 'ride' || p.pose === 'pillion') return; p.yaw += wrap(Math.atan2(p.talk.x - p.pos.x, p.talk.z - p.pos.z) - p.yaw) * Math.min(1, dt * 8); }
+  if (p.talk) { p.turned = 1; if (p.walk) { p.sp = p.held = 0; p.wait = .35; p.swing -= p.swing * Math.min(1, dt * 7); } if (['sit', 'ride', 'pillion', 'lounge', 'cross', 'deck'].includes(p.pose)) return; p.yaw += wrap(Math.atan2(p.talk.x - p.pos.x, p.talk.z - p.pos.z) - p.yaw) * Math.min(1, dt * 8); }
   else if (p.turned && !p.walk) { const d = wrap(p.home.yaw - p.yaw); p.yaw += d * Math.min(1, dt * 4); if (Math.abs(d) < .01) { p.yaw = p.home.yaw; p.turned = 0; } }
 }
