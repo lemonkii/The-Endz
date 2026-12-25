@@ -25,10 +25,19 @@ export class Signals {
   }
   // what phase p of a junction shows: 0 red, 1 red and amber, 2 green, 3 amber
   show(g, p) { let t = (this.t + g.off) % g.round; if (p) { t -= g.len[0] + REST; if (t < 0) t += g.round; } return t < g.len[p] ? 2 : t < g.len[p] + AMBER ? 3 : t > g.round - READY ? 1 : 0; }
-  // may a car on this lane, d metres from the line at speed v, go through?
-  go(lane, d, v) { const q = this.lane.get(lane); if (!q) return true; const s = this.show(q.g, q.p); return s === 2 || s === 3 && d < v * v / 7 + 1; }
-  // distance along its own way to a red crossing in front of car c
-  stop(c, nose) { let best = 1e9; for (const p of this.peds) if (p.s !== 2 && Math.abs(p.heads[0].x - c.x) + Math.abs(p.heads[0].z - c.z) < 90) for (const h of p.heads) { const f = h.on; if (!f) continue; const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw), d = (f.x - c.x) * sx + (f.z - c.z) * sz - nose, side = Math.abs((f.x - c.x) * sz - (f.z - c.z) * sx); if (d > -.5 && d < best && side < 3 && sx * h.tx + sz * h.tz > .7 && !(p.s === 3 && d < c.speed * c.speed / 7 + 1)) best = d; } return best; }
+  green(lane) { const q = this.lane.get(lane); return !q || this.show(q.g, q.p) === 2; }
+  // may a car on this lane, d metres from the line at speed v, go through? On amber only one that can no longer stop
+  go(lane, d, v) { const q = this.lane.get(lane); if (!q) return true; const s = this.show(q.g, q.p); return s === 2 || s === 3 && d < v * v / 8; }
+  // distance to a red crossing ahead of car c, measured along the way it is going to drive, so one just round a bend counts too
+  stop(c, nose) {
+    let best = 1e9, W = null; const far = Math.min(34, c.speed * c.speed / 3 + 8);
+    for (const p of this.peds) { if (p.s === 2 || Math.abs(p.heads[0].x - c.x) + Math.abs(p.heads[0].z - c.z) > 75) continue;
+      if (!W) { W = []; const s0 = c.s + nose - .5; for (let s = s0; s < s0 + far; s += 1) W.push(this.flow.on(c, s, {})); }
+      for (const h of p.heads) { const f = h.on; if (!f || Math.abs(f.x - c.x) + Math.abs(f.z - c.z) > 60) continue;
+        for (let i = 1; i < W.length; i++) { const a = W[i - 1], b = W[i], L = Math.hypot(b.x - a.x, b.z - a.z) || 1, sx = (b.x - a.x) / L, sz = (b.z - a.z) / L, u = (f.x - a.x) * sx + (f.z - a.z) * sz; if (u < 0 || u > 1 || sx * h.tx + sz * h.tz < .7 || Math.abs((f.x - a.x) * sz - (f.z - a.z) * sx) > 3) continue;
+          const d = i - 1.5 + u; if (d < best && !(p.s === 3 && d < c.speed * c.speed / 8)) best = d; break; } } }
+    return best;
+  }
   tick(dt, x, z) {
     this.t += dt;
     for (const c of this.peds) { c.t += dt; if (!c.ask && c.s === 2 && (c.heads.some(h => Math.hypot(h.x - x, h.z - z) < 2.4) || c.t > 45 && Math.random() < dt * .03)) c.ask = Math.max(this.t + 1.5, this.t + 9 - c.t); if (c.ask && this.t > c.ask && c.s === 2) { c.s = 3; c.t = 0; c.ask = 0; } else if (c.s === 3 && c.t > AMBER) { c.s = 0; c.t = 0; } else if (c.s === 0 && c.t > 9) { c.s = 1; c.t = 0; } else if (c.s === 1 && c.t > READY) { c.s = 2; c.t = 0; } }

@@ -132,8 +132,8 @@ export class Flow extends Roads {
   touching(c) { for (const o of this.around(c)) if (touch(c, o)) return true; return false; }
   path0(c, l, s) { const o = l.path.at(s, {}); c.pts = [[o.x - Math.sin(o.a) * 7, o.z - Math.cos(o.a) * 7], [o.x, o.z]]; this.trim(l, s, c.pts); c.tk = null; c.lane = l; this.free(c); c.slow = []; c.turn = null; c.stop = false; c.s = 7; this.measure(c); this.grow(c); }
   start(c, l, s) { c.been = [l]; c.block = 0; this.path0(c, l, s); c.still = 0; c.off = 0; c.speed = Math.min(l.speed * .7, this.track(c).max(c.s, 0)); c.out = false; c.lean = c.dip = 0; this.lay(c); this.ease(c); c.v0 = c.speed; if (c.body) dress(c, 0, 0); }
-  // put down just before a red light: no faster than it can stop from
-  ease(c) { const S = this.sig, j = c.jx[0]; if (!S) return; const d = j ? j.s0 - c.s - c.l / 2 : 1e9; c.speed = Math.min(c.speed, stopAt(S.stop(c, c.l / 2) - .4)); if (j && d > -.3 && !S.go(j.from, d, c.speed)) c.speed = Math.min(c.speed, stopAt(d - .3)); }
+  // put down just before a light that is not green: no faster than it can stop from
+  ease(c) { const S = this.sig, j = c.jx[0]; if (!S) return; const d = j ? j.s0 - c.s - c.l / 2 : 1e9; c.speed = Math.min(c.speed, stopAt(S.stop(c, c.l / 2) - .4)); if (j && d > -.3 && S.lane.has(j.from) && !S.green(j.from)) c.speed = Math.min(c.speed, stopAt(d - .3)); }
   // put named vehicles on the lanes nearest to given spots, and everyone else further off: [name, x, z, heading, sideways]
   stage(list, x, z) { this.lx = x; this.lz = z; for (const c of this.cars) { this.free(c); c.out = true; c.x = c.z = 1e5; } const used = new Set(), o = {};
     for (const [n, X, Z, a, off] of list) { const c = this.cars.find(v => v.name === n && !used.has(v)); let best = null, bd = 6; for (const l of this.lanes) { if (l.dead0) continue; const s = l.path.near(X, Z); l.path.at(s, o); const d = Math.hypot(o.x - X, o.z - Z); if (d < bd && Math.cos(o.a - a) > .8) { bd = d; best = [l, s]; } } if (c && best) { used.add(c); this.start(c, ...best); c.off = off || 0; this.lay(c); } }
