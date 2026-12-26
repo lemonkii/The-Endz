@@ -7,7 +7,10 @@ _all = shapely.union_all([LineString(r['p']).buffer(min(r['w'] / 2, 1.5), cap_st
 log('strips'); _b0 = road.area; road0 = road; road = shapely.from_wkb(open(OUTB + f'road_{TAG}.wkb', 'rb').read()).intersection(CLIP).difference(pond)
 log('trimmed')
 road = shapely.union_all([Polygon(q.exterior, [h for h in q.interiors if Polygon(h).area > 14]) for q in parts_of(road) if q.area > 25]).difference(low_.buffer(.3)).intersection(CLIP); road = shapely.simplify(snapped(road), .04)
-road = shapely.union_all([q for q in parts_of(road) if q.area > 25 and not (q.area < 160 and 2 * q.area / q.length < 2.3)]); road = shapely.union_all([road.difference(F.CORR), F.ROADKM]).difference(F.SREG.buffer(-.01)).difference(F.ADDREG.buffer(.5)); road = shapely.union_all([q for q in parts_of(road) if q.area > 25]); road = road if HOME else road.intersection(CLIP); road = BR.shape(road, water, D['roads'], CLIP); road = shapely.simplify(shapely.union_all([road, FL.FOOT.intersection(CLIP).difference(water)]).buffer(.3, join_style='mitre').buffer(-.3, join_style='mitre'), .04) if not FL.FOOT.is_empty else road; _edge = road.boundary; shapely.prepare(road); _seg = [LineString(c) for q in parts_of(road) for r_ in [q.exterior, *q.interiors] for c in zip(list(r_.coords)[:-1], list(r_.coords)[1:])]; _seg = [q for q in _seg if not any(abs(q.coords[0][k] - v) < .03 and abs(q.coords[1][k] - v) < .03 for k, v in ((0, X0), (0, X1), (1, Z0), (1, Z1)))]; _ST2 = STRtree(_seg)
+road = shapely.union_all([q for q in parts_of(road) if q.area > 25 and not (q.area < 160 and 2 * q.area / q.length < 2.3)]); road = shapely.union_all([road.difference(F.CORR), F.ROADKM]).difference(F.SREG.buffer(-.01)).difference(F.ADDREG.buffer(.5)); road = shapely.union_all([q for q in parts_of(road) if q.area > 25]); road = road if HOME else road.intersection(CLIP); road = BR.shape(road, water, D['roads'], CLIP); road = shapely.simplify(shapely.union_all([road, FL.FOOT.intersection(CLIP).difference(water)]).buffer(.3, join_style='mitre').buffer(-.3, join_style='mitre'), .04) if not FL.FOOT.is_empty else road
+_c = parts_of(road.buffer(.5).buffer(-.52).difference(road).difference(water.buffer(1)).difference(BRZ)); _c = [g for g in _c if g.area > .8 and 6 < g.length < 60 and road.intersection(g.buffer(.8).difference(g)).area > .72 * g.buffer(.8).difference(g).area]          # short strips of pavement under a metre wide, left over between two bits of road: nothing anyone would build. Long ones are the middles of dual carriageways and stay
+if _c: road = shapely.union_all([road, *[g.buffer(.06, join_style='mitre') for g in _c]]).buffer(.02, join_style='mitre').buffer(-.02, join_style='mitre'); road = shapely.simplify(road, .04)
+log('stray strips of pavement taken out', len(_c), [(round(g.centroid.x), round(g.centroid.y)) for g in _c][:6]); _edge = road.boundary; shapely.prepare(road); _seg = [LineString(c) for q in parts_of(road) for r_ in [q.exterior, *q.interiors] for c in zip(list(r_.coords)[:-1], list(r_.coords)[1:])]; _seg = [q for q in _seg if not any(abs(q.coords[0][k] - v) < .03 and abs(q.coords[1][k] - v) < .03 for k, v in ((0, X0), (0, X1), (1, Z0), (1, Z1)))]; _ST2 = STRtree(_seg)
 _smp = {}
 def halves(P, w):                                          # distance from each point to the kerb, all at once
     P = shapely.points(P); d = np.full(len(P), w / 2); i, j = _ST2.query_nearest(P, max_distance=w / 2 + .5, return_distance=False, all_matches=False); d[i] = shapely.distance(P[i], np.array(_seg, dtype=object)[j]); return np.where(shapely.contains(road, P), np.minimum(d, w / 2), 0)
@@ -24,7 +27,7 @@ bpave = bridge.difference(road).intersection(water.buffer(3)); deck = shapely.un
 for b in SOL:
     if b['mh'] < 2.3 and b['c'] != 'roof': paint(b['q'], 3)
 [paint(q_, 3) for q_ in FOREIGN]
-log('repainted')
+stn_paint(); log('repainted')
 # ---- whole streets: pieces of the same road joined end to end
 _grp = {}
 for r in D['roads']:

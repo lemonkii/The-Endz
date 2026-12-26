@@ -43,6 +43,8 @@ for n, g in dict(lit_props_l=.95, street_a=1, cut_tree=2.5, cut_autumn=.92, glow
 sheet('tb_stone', 4); sheet('lit_viaduct2', 18, 10.7, 2); sheet('lit_viaduct3', 18, 10.7, 2); SH['lit_offg']['gain'] = .8
 for n in ('lit_geo', 'lit_stuc', 'lit_mans', 'lit_stuc_p', 'lit_stuc_b', 'lit_stuc_y'): sheet(n, 10, 14, 2, .85)      # new sheets always go last: finished blocks remember their numbers
 for n in WSHOPS: sheet('lit_shop_' + n, 6.2, 3.4)
+for n, w, g in (('lit_stn_front', 12, .8), ('lit_stn_side', 12, .7), ('stn_glass', 6, .9), ('stn_floor', 4, .9), ('lit_stn_bits', 1, .9), ('lit_stn_board', 5.2, 1.), ('lit_stn_shop', 11.4, .95), ('lit_stn_names', 8, .9), ('lit_stn_train', 20, .8), ('lit_stn_nums', 1, .9)): sheet(n, w, gain=g)          # railway stations (textures_places.py)
+for n, w, g in (('lit_boathouse', 4, .95), ('lit_boat_names', 8, .95), ('lit_pier_names', 8, .95), ('deck', 3, .9), ('turf', 6, .8), ('court_b', 6, .9), ('cut_mesh', 5, .9), ('lit_church', 5, .95), ('lit_stand', 16, .95), ('lit_stage', 4, .95)): sheet(n, w, gain=g)          # places by kind (textures_places2.py)
 L_ = lambda n: SH[n]['i']
 # river_bits is a 4 x 4 board of plain colours; this picks a square
 SW = dict(white=(0, 0), char=(1, 0), redwood=(2, 0), black=(3, 0), pale=(0, 1), lilac=(1, 1), oak=(2, 1), blue=(3, 1), night=(0, 2), milk=(1, 2), straw=(2, 2), amber=(3, 2), stone=(0, 3), mud=(1, 3), red=(2, 3), dark=(3, 3))
@@ -126,7 +128,7 @@ PX = 2; RW, RH = int((X1 - X0) * PX), int((Z1 - Z0) * PX); CLS = np.zeros((RH, R
 def paint(g, v, im=None):
     im = CLS if im is None else im
     for q in parts_of(g): r = [np.round((np.array(c.coords) - (X0, Z0)) * PX * 16).astype(np.int32) for c in [q.exterior, *q.interiors]]; cv2.fillPoly(im, r, v, shift=4)
-GK = {}; [GK.setdefault(k, []).append(g) for k, g in green]; GK = {k: [shapely.union_all(v).difference(pond).difference(ppath).difference(bed)] for k, v in GK.items()}; GR = {k: shapely.union_all(v).intersection(CLIP).difference(road).difference(water) for k, v in GK.items()}
+exec(open(HERE + '/city_places.py', encoding='utf8').read()); exec(open(HERE + '/city_places2.py', encoding='utf8').read()); exec(open(HERE + '/city_places3.py', encoding='utf8').read()); green = pl_ground(green); GK = {}; [GK.setdefault(k, []).append(g) for k, g in green]; GK = {k: [shapely.union_all(v).difference(pond).difference(ppath).difference(bed)] for k, v in GK.items()}; GR = {k: shapely.union_all(v).intersection(CLIP).difference(road).difference(water) for k, v in GK.items()}
 for k in GR: paint(GR[k], 4)
 _isl = Polygon()
 if 1:                                                      # the map draws a bridge's piers as little islands: they are not land to walk on
@@ -218,7 +220,11 @@ def tidy(g, m=3., tol=.16):                                         # polygons w
 HALL_ = (-424., 119.), (-505., 281.); STHALL = LineString(HALL_).buffer(15, cap_style='flat'); _ps = lambda g: [[[list(c) for c in q.exterior.coords[:-1]], *[[list(c) for c in h.coords[:-1]] for h in q.interiors]] for q in parts_of(g)]
 STOUT = max((poly(b['p']) for b in D0['buildings'] if b['c'] == 'roof' and b['p'][0] and poly(b['p']).area > 40000), key=lambda q: q.area)          # the station's own outline on the map
 D['viaDeck'] = D['viaDeck'] + _ps(shapely.union_all([poly(p) for p in D['viaMass']]).intersection(STHALL)); D['viaMass'] = _ps(shapely.union_all([poly(p) for p in D['viaMass']]).difference(STHALL)); STEDGE = []
-viaM = shapely.union_all([poly(p) for p in D['viaMass']]); viaD = shapely.union_all([poly(p) for p in D['viaDeck']]).difference(viaM); viaA = shapely.union_all([viaM, viaD]); shapely.prepare(viaA)
+exec(open(HERE + '/city_station.py', encoding='utf8').read()); stn_plan(); pl_tag(); pl_tag3(); SBODY = shapely.union_all([s_['S'] for s_ in STN]) if STN else Polygon(); shapely.prepare(SBODY)          # the big stations: their ground is taken out of the plain viaducts
+for s_ in STN:
+    if s_['up']: D['viaDeck'] = _ps(shapely.union_all([poly(p) for p in D['viaDeck']]).difference(s_['S'])); D['viaMass'] = _ps(shapely.union_all([poly(p) for p in D['viaMass']]).difference(s_['S']))
+viaM = shapely.union_all([poly(p) for p in D['viaMass']]); viaD = shapely.union_all([poly(p) for p in D['viaDeck']]).difference(viaM); viaA = shapely.union_all([viaM, viaD, *[s_['S'] for s_ in STN if s_['up']]]); shapely.prepare(viaA)
+SOL = stn_over(SOL)
 IN = [b for b in SOL if b['c'] != 'roof']; CANS = [b for b in SOL if b['c'] == 'roof']; SOL = []; _c = dict(viaduct=0, inside=0, cut=0, stacked=0, gone=0)
 for b in IN:
     q = b['q']
@@ -277,7 +283,8 @@ log('buildings cleaned', _c, len(SOL), '| small ones made kiosks, floating scrap
 for b in SOL:
     if b['mh'] < 2.3 and b['c'] != 'roof': paint(b['q'], 3)
 [paint(q_, 3) for q_ in FOREIGN]
-LM = {l['id']: l for l in D['landmarks']}; exec(open(HERE + '/city_roads.py', encoding='utf8').read()); LBASE = dict(shard=(54, 46), gherkin=(48, 48), cheesegrater=(46, 56))
+stn_paint()
+LM = {l['id']: l for l in D['landmarks']}; exec(open(HERE + '/city_roads.py', encoding='utf8').read()); pl_shore(); LBASE = dict(shard=(54, 46), gherkin=(48, 48), cheesegrater=(46, 56))
 for k, (w, d) in LBASE.items():
     l = LM[k]; c, s_ = math.cos(l['r']), math.sin(l['r']); paint(Polygon([(l['x'] + a * w / 2 * c + b * d / 2 * s_, l['z'] - a * w / 2 * s_ + b * d / 2 * c) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]) if k != 'gherkin' else Point(l['x'], l['z']).buffer(25.5), 3)
 SIGHTQ = [(Polygon(r_[0], r_[1:]).buffer(0), h_) for r_, h_ in D.get('sights', [])]; [paint(q_, 3) for q, _ in SIGHTQ for q_ in parts_of(q)]          # the big sights have models of their own: here they are only solid
@@ -447,6 +454,7 @@ def facade(b, a, c, y0, y1, front, maj, free_, r, arc=None, sw=()):
     """dress the visible part y0..y1 of one wall; whole = it stands on the ground"""
     L = math.hypot(c[0] - a[0], c[1] - a[1]); st, sh = b['style']; k = dict(tint=b['tint'], warm=b['warm']); whole = y0 < 1.; H = y1 - y0; pl = b['plain']; off = r.randrange(4); ox, oz = (c[1] - a[1]) / L, -(c[0] - a[0]) / L; mx, mz = (a[0] + c[0]) / 2, (a[1] + c[1]) / 2
     if L < .02 or H < .02: return
+    if st in PLF: PLF[st](b, a, c, y0, y1, front, maj, free_, r); return
     if st == 'office' and (L < 2.4 or not free_): k['tint'] = 66
     if arc and free_ and H >= 2 and st not in ('castle', 'garage'): round_face(b, a, c, y0, y1, *arc, front); return
     if not free_ and L >= 2.4 and y0 < 1 and H > 6.5 and st not in ('castle', 'garage'): tiled(L_(pl), a, c, y0, y0 + 3.6, **k); return facade(b, a, c, y0 + 3.6, y1, False, maj, True, r)
@@ -613,7 +621,7 @@ for bi, b in enumerate(SOL):
             for t0, t1, v in vis_:
                 p, q = [(a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t) for t in (t0, t1)]; mx, mz = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2
                 for y0, y1 in v:
-                    RUNS += 1; cl = [at(mx + nx * d, mz + nz * d) for d in (1, 2, 3, 4.5, 6, 8, 10, 12)]; st = next((i for i, w in enumerate(cl) if w == 3), 9); front = 1 in cl[:st] or any(PED(mx + nx * d, mz + nz * d) for d in (1, 2, 3, 4.5, 6, 8)[:st]); f = 3 not in cl[:2] or y0 > 4; mj = any(MJ[min(RH - 1, max(0, int((mz + nz * d - Z0) * PX))), min(RW - 1, max(0, int((mx + nx * d - X0) * PX)))] for d in (1, 3, 5)) if front else False; mj = 2 if front and y0 < 1 and ((np.hypot(SHX[:, 0] - mx, SHX[:, 1] - mz) < 25).sum() > 4 or SHOPST(mx, mz, mj) and (mj or 1 not in cl[:3])) else mj; front, mj = (True, 2) if b.get('mkt') and y0 < 1 else (front, mj)
+                    RUNS += 1; cl = [at(mx + nx * d, mz + nz * d) for d in (1, 2, 3, 4.5, 6, 8, 10, 12)]; st = next((i for i, w in enumerate(cl) if w == 3), 9); front = 1 in cl[:st] or any(PED(mx + nx * d, mz + nz * d) for d in (1, 2, 3, 4.5, 6, 8)[:st]); front = front and (st > 1 or y0 > 4); f = 3 not in cl[:2] or y0 > 4; mj = any(MJ[min(RH - 1, max(0, int((mz + nz * d - Z0) * PX))), min(RW - 1, max(0, int((mx + nx * d - X0) * PX)))] for d in (1, 3, 5)) if front else False; mj = 2 if front and y0 < 1 and ((np.hypot(SHX[:, 0] - mx, SHX[:, 1] - mz) < 25).sum() > 4 or SHOPST(mx, mz, mj) and (mj or 1 not in cl[:3])) else mj; front, mj = (True, 2) if b.get('mkt') and y0 < 1 and st > 1 else (front, mj)
                     facade(b, p, q, y0, y1, front, mj, f, r, i in ARC and (ARC[i][0] + t0 * L, ARC[i][0] + t1 * L, ARC[i][1]) or None, [t - t0 * L for t, _ in SWALL.get((bi, ri, i), ()) if t0 * L - 1 <= t <= t1 * L + 1])
 log('walls', RUNS, 'runs', ROUND, 'rounded | parapets left off under an upper part', NPAR); log('open shops', len(ROOMS), 'deep enough', sum(r[4] > 4 for r in ROOMS), 'shallow', sum(0 < r[4] < 4 for r in ROOMS), 'no room', sum(r[4] == 0 for r in ROOMS), 'narrow (<5 m)', sum(r[3] < 5 for r in ROOMS), 'low', sum(r[6] < 3.3 for r in ROOMS)); log('shopfronts: trade on the map, number, fitted to that trade', {k: v for k, v in sorted(TRADE.items(), key=lambda t: -t[1][0])}, '| names', len(SEEN), '| closest repeat of an open shop', round(min(math.dist(p, q) for k, v in SEEN.items() if not k.startswith('shut') for i, p in enumerate(v) for q in v[:i])), 'm')
 # ---------------------------------------------------------------- roofs, chimneys, parapets, things on flat roofs
@@ -635,6 +643,7 @@ for bi, b in enumerate(SOL):
     q, r = b['q'], random.Random(bi * 13 + 5); H = b['h']; st = b['style'][0]
     if b['c'] == 'roof': t = tri(q); flat(L_('canopy_under'), t, H, tint=110); flat(L_('canopy_under'), t, H - .35, up=False, tint=84); [tiled(L_('wall_grey'), a, c, H - .35, H, tint=80) for ring in simplify(q) for a, c in zip(ring, ring[1:] + ring[:1])]; POSTED.append((q, H)); continue
     if b['mh'] > .5: flat(L_('tb_stone' if st == 'castle' else 'canopy_under'), tri(q), b['mh'], up=False, tint=84)
+    if st in PLR: PLR[st](b); continue
     if b['roof'] and st in ('terrace', 'parade', 'flats', 'ware'): gable(b); continue
     if b['roof']: b['roof'] = None
     flat(L_('felt') if st not in ('stone', 'castle') else L_('ballast'), tri(q), H + .3, tint=int(b['tint'] * .9))
@@ -730,6 +739,7 @@ for b in SOL if not HOME else []:                          # upper floors that s
 log('columns under upper floors', _npi)
 _fr = shapely.union_all([Polygon([(q[0] + u * math.cos(q[2]) + v * math.sin(q[2]), q[1] - u * math.sin(q[2]) + v * math.cos(q[2])) for u, v in ((-.4, -.3), (q[3] + .4, -.3), (q[3] + .4, 3.2), (-.4, 3.2))]) for q in ROOMS]).difference(road).difference(water).intersection(CLIP); paint(_fr.intersection(shapely.union_all(list(GR.values()))), 0); GR = {k: g.difference(_fr) for k, g in GR.items()}
 allg = shapely.union_all(list(GR.values())); isl = shapely.union_all([Point(TBP(sx * 41, 0)).buffer(36) for sx in (-1, 1)]).difference(water).difference(deck).difference(pave); paint(isl, 0); pv = shapely.union_all([isl, shapely.union_all([pave, road0, road.buffer(4)]).intersection(CLIP).difference(road).difference(water).difference(allg).difference(pond).difference(ppath).difference(bed), bpave, _fr]).difference(EREG); road = road.difference(EREG.buffer(-.02)); GR = {k: g.difference(EREG) for k, g in GR.items()}
+pv = pv.difference(SBODY.buffer(-.05)) if STN else pv
 exec(open(HERE + '/city_tube.py', encoding='utf8').read())
 stone_z = sbox(X0, Z0, X1, -360) if HOME else shapely.union_all([q for n, q, v in districts.POLY if v['big'] in ('stone', 'office')]).buffer(1).intersection(CLIP)
 _fl = [b['q'].buffer(-.3) for b in SOL if b['mh'] < .5 and b['c'] != 'roof' and not b['x']] + [q_.buffer(-.3) for q_ in FOREIGN]; _ft = STRtree(_fl)
@@ -764,7 +774,7 @@ for q in chunks(_u.difference(_r).difference(_y).intersection(ESTR)): flat(L_('s
 for q in chunks(_u.intersection(_y).intersection(ESTR)): flat(L_('road_hs'), tri(q), -.03)
 for q in chunks(_u.intersection(_r).intersection(ESTR)): flat(L_('road_hs'), tri(q), ROAD - .012)
 for k, g in GR.items():
-    for q in bare(g): flat(L_({'g': 'grass', 'p': 'court', 'y': 'rubber'}[k]), tri(q), GREEN, tint=74 if k == 'g' else 104, warm=176 if k == 'g' else 128)
+    for q in bare(g): flat(L_({'g': 'grass', 'p': 'court', 'y': 'rubber', 't': 'turf', 'b': 'court_b', 'c': 'slabs_hs'}[k]), tri(q), GREEN, tint=74 if k == 'g' else 104, warm=176 if k == 'g' else 128)
 log('ground, new shapes', TRIS_NEW[0], 'of', len(USED)); pickle.dump(USED, open(_tc, 'wb'), 4)
 # kerbs, and parapets where a road runs over water
 def mitre(p, closed=False):
@@ -797,7 +807,8 @@ for kerb, q0 in [(1, q) for q in parts_of(road)] + [(0, q) for q in parts_of(dec
             if not kerb and not isw(mx + nx * 1.2, mz + nz * 1.2): continue
             if kerb and isw(mx + nx * 1.2, mz + nz * 1.2): continue
             if not kerb and abs((mx - TBC[0]) * math.cos(TBR) - (mz - TBC[1]) * math.sin(TBR)) < 132 and math.hypot(mx - TBC[0], mz - TBC[1]) < 140: box(L_('river_bits'), mx + nx * .2, -1.1, mz + nz * .2, L + .1, 1.35, .4, r, sw('white'), g='s', skip='b', tint=90); box(L_('river_bits'), mx + nx * .2, .25, mz + nz * .2, L + .1, .8, .12, r, sw('blue'), g='s', skip='b', tint=150); box(L_('river_bits'), mx + nx * .2, 1.05, mz + nz * .2, L + .1, .1, .3, r, sw('white'), g='s', skip='b', tint=110); solid(mx + nx * .2, mz + nz * .2, L + .1, .45, r, -7, 3); continue
-            if not kerb and BRWAY.contains(Point(mx, mz)): continue          # never a wall across the road where a bridge meets the bank
+            if not kerb and (BRWAY.contains(Point(mx, mz))): continue          # never a wall across the road where a bridge meets the bank
+            if not kerb and PL_OPEN.intersects(LineString([a, b])): [(box(L_('pier_stone'), *(lambda m_: (m_.x + nx * .2, -1.1, m_.y + nz * .2))(s_.interpolate(.5, normalized=True)), s_.length + .1, 2.2, .45, r, (0, 0, s_.length / 2.6, .8), top=(0, 0, s_.length / 2.6, .2), g='s', skip='b'), solid(*(lambda m_: (m_.x + nx * .2, m_.y + nz * .2))(s_.interpolate(.5, normalized=True)), s_.length + .1, .45, r, -7, 3)) for s_ in parts_line(LineString([a, b]).difference(PL_OPEN)) if s_.length > .1]; continue          # open at the head of a slipway
             if not kerb and (WBD.contains(Point(mx, mz)) or BRZ.contains(Point(mx, mz))): solid(mx + nx * .2, mz + nz * .2, L + .1, .45, r, -7, 3); continue          # these bridges bring their own parapets
             if not kerb: box(L_('pier_stone'), mx + nx * .2, -1.1, mz + nz * .2, L + .1, 2.2, .45, r, (0, 0, L / 2.6, .8), top=(0, 0, L / 2.6, .2), g='s', skip='b'); solid(mx + nx * .2, mz + nz * .2, L + .1, .45, r, -7, 3); continue
             quad(L_('paint_hs'), (a[0], ROAD, a[1]), (b[0], ROAD, b[1]), (b[0], PAVE, b[1]), (a[0], PAVE, a[1]), (0, .28, L / 2, .36), g='p')          # face, seen from the road
@@ -876,7 +887,7 @@ acc = 0; BANKR = [[], 0]
 def longer(p, e=7):                                        # a bridge often ends on the map a few metres short of the bank: carry it on, so no river wall stands across the road there
     (ax, az), (bx, bz), (cx, cz), (dx, dz) = p[0], p[1], p[-2], p[-1]; l_, k_ = math.dist(p[0], p[1]) or 1, math.dist(p[-2], p[-1]) or 1; return [(ax + (ax - bx) / l_ * e, az + (az - bz) / l_ * e), *map(tuple, p[1:-1]), (dx + (dx - cx) / k_ * e, dz + (dz - cz) / k_ * e)]
 _bends = Polygon() if HOME else shapely.union_all([LineString(longer(r['p'])).buffer(r['w'] / 2 + 2.4, cap_style='flat') for r in D['roads'] if r['b'] and r['w'] > 5])
-_bc = shapely.union_all([bridge.buffer(.35), F.PIER.buffer(.3), FOOTD.buffer(.35), _isl, _bends]); D['banks'] = D['banks'] + [[F.W('Q')(*F.qw(s_, t_)) for s_, t_ in ((-26.4, F.QL - .32), (F.Q1 + .32, F.QL - .32), (F.Q1 + .32, F.QR))]]; [box(L_('river_stone'), *(lambda p_: (p_[0], -6, p_[1]))(F.W('Q')(*F.qw(s_ + 2, F.QR - .42))), 4.05, 5.9, .7, -math.radians(F.PL['Q'][4]) + math.radians(F.QH), (0, 0, 1.33, 1.97), g='s', skip='bt', tint=112) for s_ in np.arange(-30, F.Q1 - 1, 4)]                                  # river walls stop at a bridge, so no wall or railing crosses its footway
+_bc = shapely.union_all([bridge.buffer(.35), F.PIER.buffer(.3), FOOTD.buffer(.35), _isl, _bends, PL_OPEN]); D['banks'] = D['banks'] + [[F.W('Q')(*F.qw(s_, t_)) for s_, t_ in ((-26.4, F.QL - .32), (F.Q1 + .32, F.QL - .32), (F.Q1 + .32, F.QR))]]; [box(L_('river_stone'), *(lambda p_: (p_[0], -6, p_[1]))(F.W('Q')(*F.qw(s_ + 2, F.QR - .42))), 4.05, 5.9, .7, -math.radians(F.PL['Q'][4]) + math.radians(F.QH), (0, 0, 1.33, 1.97), g='s', skip='bt', tint=112) for s_ in np.arange(-30, F.Q1 - 1, 4)]                                  # river walls stop at a bridge, so no wall or railing crosses its footway
 for ln in [list(g.coords) for l_ in D['banks'] if len(l_) > 1 for g in (lambda q: getattr(q, 'geoms', [q]))(LineString(l_).difference(_bc)) if g.geom_type == 'LineString' and len(g.coords) > 1]:
     for a, b in zip(ln, ln[1:]):
         L = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -903,7 +914,9 @@ for p in D['viaMass']:
             for a, b in zip(ring, ring[1:] + ring[:1]):
                 L = math.hypot(b[0] - a[0], b[1] - a[1])
                 if L < .05: continue
-                mx, mz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2; nx, nz = (b[1] - a[1]) / L, -(b[0] - a[0]) / L; r = math.atan2(-(b[1] - a[1]), b[0] - a[0]); solid(mx, mz, L + .2, .4, r, 0, HV)
+                mx, mz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2; nx, nz = (b[1] - a[1]) / L, -(b[0] - a[0]) / L; r = math.atan2(-(b[1] - a[1]), b[0] - a[0])
+                if STN and SBODY.contains(Point(mx + nx * .8, mz + nz * .8)): continue          # the tracks run on into a station
+                solid(mx, mz, L + .2, .4, r, 0, HV)
                 if _isl.contains(Point(mx, mz)): tiled(L_('pier_stone'), a, b, -6, HV, tint=104); continue          # a pier of a railway bridge standing in the river: stone, no arches or brick wall
                 if STOUT.buffer(4).contains(Point(mx, mz)):      # the station's walls: plain brick here, its real fronts are in station.glb
                     tiled(L_('stock'), a, b, ROAD, HV, tint=112); STEDGE.append((round(a[0], 2), round(a[1], 2), round(b[0], 2), round(b[1], 2), int(STHALL.buffer(1.5).contains(Point(mx, mz)) or STOUT.buffer(-9).contains(Point(mx, mz)))))
@@ -915,7 +928,9 @@ for p in D['viaDeck']:
         for ring in simplify(q):
             for a, b in zip(ring, ring[1:] + ring[:1]):
                 mx, mz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2; L = math.hypot(b[0] - a[0], b[1] - a[1])
-                if L > .3: wall(L_('river_bits'), a, b, HV - 1.2, HV + .9, sw('blue'), tint=100)
+                nx, nz = (b[1] - a[1]) / (L or 1), -(b[0] - a[0]) / (L or 1); on_ = viaA.contains(Point(mx + nx * .8, mz + nz * .8))          # no parapet across the tracks where the deck joins the arches
+                if L > .3: wall(L_('river_bits'), a, b, HV - 1.2, HV - .02 if on_ else HV + .9, sw('blue'), tint=100)
+stn_build(); pl_build()
 for r_ in D['rail']:                                       # tracks on the ground
     for a, b in zip(r_['p'], r_['p'][1:]) if not r_['v'] else ():
         L = math.dist(a, b)
@@ -966,5 +981,5 @@ if 1:                                                    # the finished plan, fo
     pickle.dump({k: globals()[k] for k in 'ACC cobb PLANT SOL PROPS COL CHN JUNC HEADS ZEB MIDS BAYS BUS GR road water viaA viaD deck DOORS MOUTHS ROOMS LAMPS LIGHTS lawn yard pv CLS X0 Z0 X1 Z1 PX POSTED ESTR EREG MREG RING EXITS'.split()} | dict(ROADS=D['roads']), open(HERE + ('/plan_dump.pkl' if HOME else f'/../osm/blocks/plan_{TAG}.pkl'), 'wb')); os._exit(0) if os.environ.get('DUMP') else 0
 # ---------------------------------------------------------------- bridges for walkers, flyovers, statues, then everything is filed for tiles.py
 exec(open(HERE + '/city_more.py', encoding='utf8').read())
-exec(open(HERE + '/city_routes.py', encoding='utf8').read())
+pl_sweep(); exec(open(HERE + '/city_routes.py', encoding='utf8').read()); stn_people()
 exec(open(HERE + '/city_out.py', encoding='utf8').read())

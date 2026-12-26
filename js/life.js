@@ -61,7 +61,7 @@ export class Crowd {
     const p = this.make(name); Object.assign(p, { pose: at.pose || 'stand', home: at, speed: at.speed ?? 1.25 + Math.random() * .3, wait: 0 }); this.list.push(p); this.reset(p); return p;
   }
   reset(p) {
-    const h = p.home; if (h.walk) { p.walk = h.walk; p.s = h.s; p.dir = h.dir || 1; const q = h.walk.at(p.s, this.o); p.lat = p.dir * LANE; p.pa = q.a; const x = q.x - Math.cos(q.a) * p.lat, z = q.z + Math.sin(q.a) * p.lat; p.pos.set(x, this.phys.ground(x, z, .3), z); p.yaw = q.a + (p.dir < 0 ? Math.PI : 0); p.phase = h.ph ?? p.phase; p.sp = 0; p.held = 0; }
+    const h = p.home; if (h.walk) { p.walk = h.walk; p.s = h.s; p.dir = h.dir || 1; const q = h.walk.at(p.s, this.o); p.lat = p.dir * LANE; p.pa = q.a; const x = q.x - Math.cos(q.a) * p.lat, z = q.z + Math.sin(q.a) * p.lat; p.pos.set(x, this.phys.ground(x, z, (h.walk.up ?? 0) + .3), z); p.yaw = q.a + (p.dir < 0 ? Math.PI : 0); p.phase = h.ph ?? p.phase; p.sp = 0; p.held = 0; }
     else { p.pos.set(h.x, h.y ?? this.phys.ground(h.x, h.z, .3), h.z); p.yaw = h.yaw; }
   }
   pose_(p, t) {

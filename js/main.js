@@ -466,7 +466,7 @@ function updatePlayer(dt) {
   // people + cars push back
   for (const o of peds.list) { if (o === peds.player || !o.visible || Math.abs(o.pos.y - player.y) > 1.7) continue; const dx = p.x - o.pos.x, dz = p.z - o.pos.z, d = Math.hypot(dx, dz); if (d < 0.62 && d > 0.001) { p.x = o.pos.x + dx / d * 0.62; p.z = o.pos.z + dz / d * 0.62; } }
   for (const c of traffic.cars) {
-    if (ny > c.h || ny < -1.5) continue;
+    const cy = c.y || 0; if (ny > cy + c.h || ny < cy - 1.5) continue;
     const dx = p.x - c.x, dz = p.z - c.z; const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
     let lx = dx * cs - dz * sn, lz = dx * sn + dz * cs; const hw = c.w / 2 + 0.3, hl = c.l / 2 + 0.3;
     if (Math.abs(lx) < hw && Math.abs(lz) < hl) { if (hw - Math.abs(lx) < hl - Math.abs(lz)) lx = Math.sign(lx) * hw; else lz = Math.sign(lz) * hl; p.x = c.x + lx * cs + lz * sn; p.z = c.z - lx * sn + lz * cs; }

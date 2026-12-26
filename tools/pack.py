@@ -1,4 +1,4 @@
-"""The big build files, squeezed.  python pack.py pack <tools folder to read>   |   python pack.py unpack   (once, before the first build)"""
+"""The big build files, squeezed.  python pack.py pack <tools folder to read> [i_j ...] (only those blocks)   |   python pack.py unpack   (once, before the first build)"""
 import sys, os, glob, zlib, pickle
 from concurrent.futures import ThreadPoolExecutor
 H = os.path.dirname(os.path.abspath(__file__)); Z = H + '/packed/'
@@ -18,6 +18,6 @@ def unpack(f):
 if __name__ == '__main__':
     os.makedirs(Z, exist_ok=True)
     with ThreadPoolExecutor(6) as X:
-        if sys.argv[1] == 'pack': T = os.path.abspath(sys.argv[2]); list(X.map(pack, [(n, F, T) for n, F in groups(T).items()]))
+        if sys.argv[1] == 'pack': T = os.path.abspath(sys.argv[2]); list(X.map(pack, [(n, F, T) for n, F in groups(T).items() if len(sys.argv) < 4 or n.split('_', 1)[1] in sys.argv[3:]]))
         else: list(X.map(unpack, glob.glob(Z + '*.z')))
     F = glob.glob(Z + '*.z'); print(len(F), 'packs', round(sum(map(os.path.getsize, F)) / 1e6), 'MB, biggest', round(max(map(os.path.getsize, F)) / 1e6, 1))
