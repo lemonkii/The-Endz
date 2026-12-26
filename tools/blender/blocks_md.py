@@ -1,0 +1,17 @@
+import sys,json,math; sys.path.insert(0,'../osm'); import grid
+from PIL import Image,ImageDraw,ImageFont
+w=json.load(open('../../assets/london/world.json')); W,H=grid.W,grid.H
+c=[(a,b) for a,b,*_ in grid.cells()]; c.sort(key=lambda q: math.hypot(q[0]*W+1200,q[1]*H+500))
+N="South Bank & Waterloo|Tower Bridge, London Bridge & Bermondsey|Clerkenwell, Holborn & Angel|Shoreditch, Spitalfields & Hoxton|Kennington & Elephant|Westminster, Soho & Mayfair|Old Kent Road & Walworth|Wapping & Rotherhithe|King's Cross, Bloomsbury & Fitzrovia|Whitechapel, Bethnal Green & Stepney|Victoria, Pimlico & Vauxhall|Islington & Highbury|Dalston & De Beauvoir|South Bermondsey & Surrey Quays|Camden Town & Kentish Town|Hyde Park, Knightsbridge & Marble Arch|Brixton & Stockwell|Camberwell, Peckham & Denmark Hill|Hackney & Homerton|Marylebone, Baker Street & Paddington|Canary Wharf & Poplar|Bow & Mile End|Chelsea & Sloane Square|Clapham|New Cross Gate & Nunhead|Greenwich & Isle of Dogs|Finsbury Park & Holloway|Stoke Newington & Stamford Hill|Primrose Hill & Belsize Park|Hackney Wick & Olympic Park|Archway & Tufnell Park|Clapton|Battersea & Clapham Junction|Notting Hill, Kensington & Bayswater|Herne Hill & Tulse Hill|Maida Vale & Little Venice|Dulwich|Deptford & Lewisham|North Greenwich, the O2 & Canning Town|Earl's Court & South Kensington|West Ham & Plaistow|Streatham Hill & Clapham Park|Hampstead|East Greenwich|Kilburn & West Hampstead|Stratford|Fulham & Parsons Green|Balham|Shepherd's Bush & White City|Ladbroke Grove & Kensal Green|Hammersmith|Putney".split('|')
+assert len(N)==len(c)==52
+T={}
+for t in w['tube']: T.setdefault((round(t[2]/W),round(t[3]/H)),[]).append(t[1])
+x0,z0,s,mw,mh=w['map']; im=Image.open('../../assets/london/map.webp').convert('RGB'); k=.42; im=im.resize((int(mw*k),int(mh*k)),Image.LANCZOS); d=ImageDraw.Draw(im,'RGBA'); f=ImageFont.truetype('C:/Windows/Fonts/arialbd.ttf',46); f2=ImageFont.truetype('C:/Windows/Fonts/arialbd.ttf',17)
+import textwrap
+for i,(q,n) in enumerate(zip(c,N),1):
+    a,b,e,g=[((v-(x0 if j%2==0 else z0))/s*k) for j,v in enumerate(grid.rect(*q))]; d.rectangle((a,b,e,g),outline=(255,176,56,255),width=3); cx,cy=(a+e)/2,(b+g)/2; L=textwrap.wrap(n,18); h=52+20*len(L); d.rectangle((a+12,cy-h/2-6,e-12,cy+h/2+8),fill=(10,10,16,190)); d.text((cx,cy-h/2+22),str(i),font=f,fill=(255,190,80,255),anchor='mm')
+    for j,l in enumerate(L): d.text((cx,cy-h/2+58+20*j),l,font=f2,fill=(255,255,255,255),anchor='mm')
+im.save('../../blocks_map.png'); print(im.size)
+o=["# London, block by block","","The user, 25 December 2026: \"Finish all blocks then after we can go through each block 1 by 1 and add more detail and fix bugs etc\". Picture with the numbers: `blocks_map.png`. Each block is about 2 km by 2.2 km. Made by tools/blender/blocks_md.py from the map; the Status column is filled in by hand, so don't run it again.","","For each block: 1. look at it from the air and at 12 or more street spots, compare with the real place; 2. list what is wrong (clipping, wrong buildings, bare spots) and what the place is known for; 3. fix and add; 4. rebuild with `blocks_run.sh \"i,j\"`, `net.sh i,j ...`, `bill_sites.py`; 5. doors, walls, Tube stairs, traffic, sound; 6. note it here.","","| No. | Block | Area | Tube stops | Status |","|---|---|---|---|---|"]
+for i,(q,n) in enumerate(zip(c,N),1): o.append(f"| {i} | {q[0]},{q[1]} | {n} | {', '.join(T.get(q,[])) or '-'} | built, not gone through |")
+open('../../BLOCKS.md','w',encoding='utf8').write('\n'.join(o)+'\n')

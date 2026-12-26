@@ -1,0 +1,10 @@
+osm/blocks/*.pkl
+osm/blocks/*.bin
+osm/blocks/frag/
+blender/*.pkl
+blender/*.npz
+blender/*.npy
+blender/*.log
+blender/logs/
+blender/cap/
+__pycache__/

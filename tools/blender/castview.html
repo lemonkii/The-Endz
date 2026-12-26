@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;background:#555}</style><canvas id=c></canvas>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
+<script type="module">
+// dev page: any of the cast in any pose, with the game's own rig code and shader. window.show(name, [[who, pose, yaw, x, z, swing?, phase?]], {cam, at, fov, w, h})
+import * as THREE from 'three'; import * as A from '/js/assets.js'; import { Crowd } from '/js/life.js';
+window.A = A; window.THREE = THREE; const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: false, preserveDrawingBuffer: true }), v = '?' + Date.now();
+r.outputColorSpace = THREE.LinearSRGBColorSpace; window.boot = async (files = ['/assets/people/people.glb', '/assets/vehicles/vehicles.glb']) => { window.kits = []; for (const f of files) kits.push(await A.loadKit(f + v)); return kits.map(k => Object.keys(k.parts).length); };
+A.AMBIENT.uSide.value.set(.62, .62, .66); A.AMBIENT.uUp.value.set(.85, .85, .88);
+const gam = e => { const c = document.createElement('canvas'); c.width = e.width; c.height = e.height; const g = c.getContext('2d'); g.drawImage(e, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), L = Uint8Array.from({ length: 256 }, (_, i) => 255 * (i / 255) ** (1 / 1.9)); for (let i = 0; i < d.data.length; i++) if (i % 4 < 3) d.data[i] = L[d.data[i]]; g.putImageData(d, 0, 0); return c.toDataURL('image/png'); };
+window.show = async (name, list, o = {}) => { const s = new THREE.Scene(), kit = kits[0], phys = { ground: () => 0, near: () => [], local: () => [9, 9] }; s.background = new THREE.Color(.32, .33, .36); const cr = new Crowd(s, kit, [], phys); const V = o.vehicles || [];
+  const vs = V.map(([n, x, z, yaw]) => { const g = kits[1].parts[n].clone(); g.position.set(x, 0, z); g.rotation.y = yaw || 0; s.add(g); for (const [w, wx, wy, wz] of o.wheels || []) { const q = kits[1].parts[w].clone(); q.position.set(wx, wy, wz); g.add(q); } return g; });
+  for (const [who, pose, yaw, x, z, sw, ph, on] of list) { const p = cr.make(who); const PA = Array.isArray(pose) ? pose : null; p.pose = PA ? 'stand' : pose; p.seed = 0; p.yaw = yaw; p.swing = sw || 0; p.phase = ph || 0; p.pos.set(x, o.y?.[who] || 0, z); if (on !== undefined) { vs[on].add(p.g); } p.g.rotation.y = yaw; cr.pose_(p, 0); if (PA) { for (const [n, x, y, z] of PA) p.b[n].rotation.set(-x, y || 0, z || 0); } cr.skirt_(p); }
+  const W = o.w || 1200, H = o.h || 700; r.setSize(W, H, false); const c = new THREE.PerspectiveCamera(o.fov || 30, W / H, .05, 100); c.position.set(...(o.cam || [0, 1.3, 6])); c.lookAt(...(o.at || [0, .95, 0])); s.updateMatrixWorld(true); r.render(s, c); r.render(s, c);
+  await fetch('http://127.0.0.1:8799/t_' + name + '.png', { method: 'POST', body: gam(r.domElement) }); return 'ok'; };
+document.title = 'ready';
+</script>

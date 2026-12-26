@@ -1,0 +1,12 @@
+// test page helper: walls you bump into but cannot see. Stands 2.2 m from each thin solid on open ground, both sides, and looks at it from the ankles up.
+// Run after boot.js: await check(start, ms). Special walls (river, railway, video scenes) all, ordinary building walls one in `every`. If done < of, call again with start = next.
+export async function check(start = 0, ms = 36000, every = 14, off = 0) {
+  const ph = __W.phys, seen = new Set(), all = [], [x0, x1, z0, z1] = __W.bounds; for (let x = x0; x < x1; x += 12) for (let z = z0; z < z1; z += 12) for (const c of ph.near(x, z)) if (!seen.has(c.id)) { seen.add(c.id); all.push(c); }
+  const T = all.filter(c => c.y0 < .6 && c.y1 > 1.2 && Math.min(c.hw, c.hd) <= .35 && Math.max(c.hw, c.hd) > .9 && Math.abs(c.x) < 985 && Math.abs(c.z) < 1055), B = 26000, L0 = [...T.filter(c => c.id >= B), ...T.filter(c => c.id < B).filter((_, i) => i % every === off)], P = [], M = [];
+  for (const c of L0) { const along = c.hw > c.hd, L = Math.max(c.hw, c.hd), a = along ? [c.cs, -c.sn] : [c.sn, c.cs], n = along ? [c.sn, c.cs] : [c.cs, -c.sn];
+    for (const t of L > 3 ? [-.7, -.35, 0, .35, .7] : [0]) for (const s of [-1, 1]) { const px = c.x + a[0] * L * t, pz = c.z + a[1] * L * t, X = px + n[0] * s * 2.2, Z = pz + n[1] * s * 2.2, q = { x: X, z: Z }, g = ph.ground(X, Z, .4); if (g < -1 || __W.at(X, Z) === 3) continue; ph.resolve(q, .3, g, g + 1.75); if (Math.hypot(q.x - X, q.z - Z) > .02) continue; P.push([X, g + .9, Z, Math.atan2(X - px, Z - pz), 0]); M.push([c, px, pz]); } }
+  const w = 30, h = 30, tn = Math.tan(20 * Math.PI / 180), t0 = performance.now(), O = {}; let i = start;
+  for (; i < P.length && performance.now() - t0 < ms; i += 48) { let k = i; __W.refill?.(P[i][0], P[i][2]); __W.small?.forEach(q => q[0].visible = true);
+    await A_.sweep(__ends.renderer, __ends.scene, P.slice(i, i + 48), { w, h, fov: 40, skip: SK, all: true, tap: a => { let m = 99; for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const j = (r * w + c) * 4; if (!a[j + 3]) continue; const d = 260 / (2600 - a[j + 2] * 2599.9); if (.9 + ((r + .5) / h * 2 - 1) * tn * d > .2 && d < m) m = d; } if (m > 3.2) { const [c, x, z] = M[k]; (O[c.id] ||= [+c.x.toFixed(1), +c.z.toFixed(1), 'length ' + (2 * Math.max(c.hw, c.hd)).toFixed(1), 'height ' + c.y1.toFixed(1), []])[4].push([Math.round(x), Math.round(z)]); } k++; } }); }
+  return { of: P.length, next: i < P.length ? i : null, bad: O };
+}

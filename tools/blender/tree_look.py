@@ -1,0 +1,10 @@
+"""dev: trees side by side in daylight -> scratch png"""
+import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from bl import *; import math, treelib as t; reset(); B, G, A = mat('bark', 'bark'), mat('cut_tree', 'cut_tree', alpha=True), mat('cut_autumn', 'cut_autumn', alpha=True); O = []
+PX = 0
+for i, (LF, k) in enumerate([(A, dict(h=7.6, r=3.2, clear=3., limbs=8, tr=.21)), (A, dict(h=8.5, r=3.1, clear=2.8, limbs=6, sides=6, size=1.86)), (G, dict(h=6.6, r=2.5, clear=2.3, limbs=5, sides=6, size=1.5)), (G, dict(h=10.5, r=3.6, clear=3.3, limbs=7, sides=6, size=2.1)), (G, dict(h=17, r=4.3, clear=4.1, limbs=13, tr=.3, size=2.3, inner=8)), (G, dict(h=12, r=4, clear=2.7, limbs=10, size=2.1, inner=6)), (G, dict(h=10, r=3.4, clear=2.5, limbs=5, subs=1, sides=4, size=2.5))]):
+    PX += k['r'] + 1.2; m = Mesh('t%d' % i); t.grow(m, B, LF, PX, 0, seed=i + 1, **k); PX += k['r']; o = m.build(); O.append(o); c = [v.co for v in o.data.vertices]; print('TRI', i, sum(len(p.vertices) - 2 for p in o.data.polygons), 'r', k['r'], 'reach', round(max(math.hypot(v.x - (PX - k['r']), v.y) for v in c), 2), 'h', k['h'], round(max(v.z for v in c), 2), 'lowest leaf', round(min(o.data.vertices[i_].co.z for p in o.data.polygons if p.material_index for i_ in p.vertices), 2))
+t.settle(O, light=False)
+s = bpy.context.scene; s.world.node_tree.nodes['Background'].inputs[0].default_value = (.35, .42, .55, 1); l = bpy.data.lights.new('s', 'SUN'); l.energy = 5; o = bpy.data.objects.new('s', l); o.rotation_euler = (.9, .2, .5); s.collection.objects.link(o)
+for q in bpy.data.materials: q.node_tree.nodes['Principled BSDF'].inputs['Base Color']; 
+c = bpy.data.cameras.new('c'); c.lens = 27; o = bpy.data.objects.new('c', c); o.location = (25, -40, 3); o.rotation_euler = (1.68, 0, 0); s.collection.objects.link(o); s.camera = o; s.render.engine = 'CYCLES'; s.cycles.samples = 12; s.view_settings.view_transform = 'Standard'; s.view_settings.exposure = 1.2; s.render.resolution_x, s.render.resolution_y = 1700, 620; s.render.filepath = sys.argv[-1]; bpy.ops.render.render(write_still=True)

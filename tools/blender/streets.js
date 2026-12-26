@@ -1,0 +1,4 @@
+// Pictures from street level at real places: loads the squares first, then stands somewhere a person can stand. (await import('/tools/blender/streets.js?1')).go('name', [['label', x, z, lookX, lookZ, pitch?], ...], cols)
+const wait = ms => new Promise(r => setTimeout(r, ms));
+export async function go(name, L, cols = 4, w = 480, h = 300, mood = 'dusk') { const V = [], out = {}; for (const [l, x, z, X, Z, p = 0] of L) { __ends.go(x, z); for (let k = 0; k < 500 && !__W.tiles.whole(x, z, 90); k++) { __ends.frame(1); await wait(3); } const s = __W.safe(x, z); if (!s) { out[l] = 'nowhere to stand'; continue; } const yaw = Math.atan2(s[0] - X, s[1] - Z); out[l] = [Math.round(s[0]), Math.round(s[1]), Math.round(yaw * 100) / 100, p, Math.round(Math.hypot(s[0] - x, s[1] - z))]; V.push([l, s[0], 1.67, s[1], yaw, p]); }
+  await LL.lookLit(name, V, cols, w, h, mood); return JSON.stringify(out); }

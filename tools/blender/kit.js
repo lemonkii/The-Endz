@@ -1,0 +1,2 @@
+// everything the test page needs, in one go: await (await import('/tools/blender/kit.js?'+Date.now())).all()
+export async function all() { const g = f => import(`/tools/blender/${f}.js?` + Date.now()); window.BT = await g('boot'); const r = await BT.boot(); [window.LL, window.ST_, window.JT, window.PN, window.IN_] = await Promise.all(['looklit', 'streets', 'jumptest', 'pins', 'into'].map(g)); return r; }

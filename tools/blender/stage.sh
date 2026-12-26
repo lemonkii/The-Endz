@@ -1,0 +1,5 @@
+# copies the finished game into yard-test/, the staging copy of the private test page (its own index.html and cities.js stay)
+cd "$(dirname "$0")/../.."; python tools/publish/lite.py; mkdir -p yard-test/assets/lite; for f in device wet fox fuel tube boats talk signals assets estate london club shops shots main river streets yard life sound flow actors builder world textures landmarks; do cp js/$f.js yard-test/js/$f.js; done
+cp js/data/*.js yard-test/js/data/ ; for p in estate/estate london/rooms london/city london/shots london/docks london/club london/fuel london/tube london/station london/stop vehicles/bike vehicles/bus london/sheets london/props london/landmarks streets/streets vehicles/vehicles people/people river/river river/boats; do cmp -s assets/$p.glb yard-test/assets/$p.glb || { cp assets/$p.glb yard-test/assets/$p.glb; echo updated $p; }; done
+cp -u assets/lite/*.glb yard-test/assets/lite/; mkdir -p yard-test/assets/sound; cp -u assets/sound/*.mp3 yard-test/assets/sound/
+diff -rq js yard-test/js; ls -la yard-test/assets/*/*.glb | awk '{print $5,$9}'

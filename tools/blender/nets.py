@@ -1,0 +1,46 @@
+"""Joins the streets of every block into one road network for the traffic, drops dead ends, and finds the railway runs. python nets.py -> ../osm/blocks/net_raw.json, col_all.bin
+Then tools/blender/netready.html works out, with the game's own code, which turnings fit a car or a bus (net_ready.json)."""
+import json, math, os, pickle, glob, numpy as np
+HERE = os.path.dirname(os.path.abspath(__file__)); O = HERE + '/../osm/blocks/'; SPD = {'trunk': 9.5, 'primary': 9, 'secondary': 8.5, 'tertiary': 8, 'unclassified': 7, 'residential': 6.5}
+def main():
+    G = [pickle.load(open(f, 'rb')) for f in sorted(glob.glob(O + 'g_*.pkl'))]; ED = [dict(e, B=g['block']) for g in G for e in g['ROUTE']]; ids = {}; pos = []; cell = {}
+    def node(p, B):                                        # one number for each junction; the two ends of a street cut by a seam get the same one
+        k = (round(p[0], 1), round(p[1], 1))
+        if k in ids: return ids[k]
+        c = (int(p[0] // 2), int(p[1] // 2))
+        for a in (-1, 0, 1):
+            for b in (-1, 0, 1):
+                for n, q, C in cell.get((c[0] + a, c[1] + b), ()):
+                    if C != B and math.dist(p, q) < .9: ids[k] = n; return n
+        n = ids[k] = len(pos); pos.append(p); cell.setdefault(c, []).append((n, p, B)); return n
+    for e in ED: e['a'], e['b'] = node(e['p'][0], e['B']), node(e['p'][-1], e['B']); e['p'] = [pos[e['a']], *e['p'][1:-1], pos[e['b']]]
+    n0 = len(ED)
+    while True:                                            # dead ends go, again and again
+        od, id_ = {}, {}
+        for e in ED:
+            od[e['a']] = od.get(e['a'], 0) + 1; id_[e['b']] = id_.get(e['b'], 0) + 1
+            if not e['o']: od[e['b']] = od.get(e['b'], 0) + 1; id_[e['a']] = id_.get(e['a'], 0) + 1
+        ok = lambda e: od.get(e['b'], 0) > 0 and id_.get(e['a'], 0) > 0 if e['o'] else od.get(e['b'], 0) > 1 and od.get(e['a'], 0) > 1
+        n = len(ED); ED = [e for e in ED if e['a'] != e['b'] and ok(e)]
+        if len(ED) == n: break
+    R = [[e['a'], e['b'], e['w'], 1 if e['o'] else 0, 1 if e['k'] in ('trunk', 'primary', 'secondary') else 0, SPD[e['k']], e['s'], [round(v, 1) for p in e['p'] for v in p]] for e in ED]
+    RL = [r for g in G for r in g['RAILV']]; K = lambda p: (round(p[0], 1), round(p[1], 1)); EN = {}; [EN.setdefault(K(p[e]), []).append((i, e)) for i, p in enumerate(RL) for e in (0, -1)]; runs = []; got = set()
+    def go(s0, e0):
+        path = RL[s0][::-1] if e0 else list(RL[s0]); used = {s0}
+        while True:
+            a, b = path[-2], path[-1]; d0 = math.atan2(b[1] - a[1], b[0] - a[0]); c = []
+            for i, e in EN.get(K(b), []):
+                if i in used: continue
+                q = RL[i] if e == 0 else RL[i][::-1]; t = abs((math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]) - d0 + math.pi) % (2 * math.pi) - math.pi)
+                if t < .4: c.append((t, i, q))
+            if not c: return path, used
+            t, i, q = min(c, key=lambda v: v[0]); used.add(i); path += q[1:]
+    L = sorted(((sum(math.dist(a, b) for a, b in zip(p, p[1:])), p, u) for s in range(len(RL)) for e in (0, 1) for p, u in [go(s, e)]), key=lambda v: -v[0])
+    for l, p, u in L:                                      # the longest first, then any other that hardly shares track with one already taken
+        if l < 700: break
+        if len(u & got) > .3 * len(u): continue
+        got |= u; runs.append([round(v, 1) for q in p for v in q])
+    _bk = {}; [_bk.setdefault(n, set()).add(e['B']) for e in ED for n in (e['a'], e['b'])]; _sj = sum(len(v) > 1 for v in _bk.values())
+    json.dump(dict(roads=R, sig=[round(float(v), 3) for g in G for v in g['SIG'].reshape(-1)], trains=runs), open(O + 'net_raw.json', 'w'), separators=(',', ':'))
+    np.concatenate([g['COL'] for g in G]).tofile(O + 'col_all.bin'); print('roads', n0, '->', len(R), 'nodes', len(pos), 'seam joins', _sj, 'train runs', [round(len(r) / 2) for r in runs], 'signals', sum(len(g['SIG']) for g in G), 'colliders', sum(len(g['COL']) for g in G))
+if __name__ == '__main__': main()

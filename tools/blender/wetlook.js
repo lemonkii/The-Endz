@@ -1,0 +1,6 @@
+// test page helper: the same views dry, wet and in the rain, on one sheet (receiver.py saves it). V: ref names, or [label, x, z, yaw, pitch, y, third]
+export async function wetlook(name, V, { modes = ['dry', 'wet'], mood = 'dusk', w = 640, h = 360, warm = 95, cols = modes.length } = {}) {
+  const E = __ends, cv = document.createElement('canvas'); cv.width = w * cols; cv.height = h * Math.ceil(V.length * modes.length / cols); const g = cv.getContext('2d'); let n = 0;
+  for (const v of V) for (const m of modes) { const r = typeof v === 'string' ? __W.refs[v] : null, k = r ? r.walk || [r.pos[0], r.pos[2], .3, r.yaw, r.pitch] : [v[1], v[2], v[5] ?? .3, v[3], v[4]]; E.mood(r?.mood || mood); if (r && v.length < 2 && __W.stage) __W.stage(v); E.tp(!!(!r && v[6])); E.go(k[0], k[1], k[3], k[4] ?? 0, k[2] ?? .3); m === 'dry' ? E.rain(false) : m === 'wet' ? E.wet(true) : E.rain(true); E.frame(warm); const X = n % cols * w, Y = (n / cols | 0) * h; g.drawImage(document.getElementById('game'), X, Y, w, h); g.fillStyle = '#ff0'; g.font = 'bold 14px sans-serif'; g.fillText((r ? v : v[0]) + ' ' + m, X + 5, Y + 15); n++; await new Promise(q => setTimeout(q)); }
+  E.tp(false); E.rain(false); return (await fetch('http://localhost:8799/' + name, { method: 'POST', body: cv.toDataURL('image/png') })).status;
+}

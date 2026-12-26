@@ -1,0 +1,12 @@
+// dev helper: do vehicles move like vehicles? Sideways slip at the rear axle, how hard they corner, and how suddenly they turn
+const AX = { bus: 2.2, cab: 1.32, hatch: 1.23, saloon80: 1.25, saloon80b: 1.25, saloon00: 1.27, moped: .58 };
+export async function feel(spots, sec = 20, dt = 1 / 30, seed = 5) {
+  const T = __W.life.traffic, cam = __ends.camera, R0 = Math.random; let a = seed; Math.random = () => ((a = a * 16807 % 2147483647) - 1) / 2147483646;
+  const S = [], G = [], Y = [], worst = []; let n = 0;
+  for (const [x, z] of spots) { cam.position.set(x, 1.7, z); T.camera = cam; const last = new Map(); for (let i = 0; i < sec / dt; i++) { cam.rotation.set(0, i * .003, 0); cam.updateMatrixWorld(); T.update(dt, { x: 0, y: 50, z: 0 });
+      for (const c of T.cars) { if (c.out || Math.hypot(c.x - x, c.z - z) > 170) { last.delete(c); continue; } const r = AX[c.name] || 1.3, X = c.x - Math.sin(c.yaw) * r, Z = c.z - Math.cos(c.yaw) * r, q = last.get(c); last.set(c, [X, Z, c.yaw, q ? 0 : 0, q?.[4]]); if (!q) continue; const dx = X - q[0], dz = Z - q[1], d = Math.hypot(dx, dz); if (d > 1.2) { last.delete(c); continue; } const v = d / dt; if (v < .4) continue; n++;
+        const m = (c.yaw + q[2]) / 2 + (Math.abs(c.yaw - q[2]) > 3 ? Math.PI : 0), sl = Math.abs(Math.asin(Math.max(-1, Math.min(1, (dx * Math.cos(m) - dz * Math.sin(m)) / d)))) * 57.3; let w = (c.yaw - q[2]); w = Math.atan2(Math.sin(w), Math.cos(w)) / dt; S.push(sl); G.push(Math.abs(w) * v); const j = q[4] === undefined ? 0 : Math.abs(w - q[4]); last.get(c)[4] = w; Y.push(j * 57.3); if (sl > 6 || Math.abs(w) * v > 4) worst.push([c.name, X | 0, Z | 0, +sl.toFixed(1), +(Math.abs(w) * v).toFixed(1), +v.toFixed(1), +(c.off || 0).toFixed(2)]); } }
+    await new Promise(r => setTimeout(r)); }
+  Math.random = R0; const p = (L, k) => { L.sort((a, b) => a - b); return +(L[Math.min(L.length - 1, Math.floor(L.length * k))] || 0).toFixed(2); }; worst.sort((a, b) => b[3] - a[3]);
+  return { samples: n, slipDeg: { p50: p(S, .5), p95: p(S, .95), p99: p(S, .99), max: p(S, 1), over3: +(S.filter(s => s > 3).length / n * 100).toFixed(1) + '%' }, cornerMs2: { p95: p(G, .95), p99: p(G, .99), max: p(G, 1), over4: +(G.filter(s => s > 4).length / n * 100).toFixed(2) + '%' }, turnSnapDegS: { p95: p(Y, .95), p99: p(Y, .99), max: p(Y, 1) }, worst: worst.filter((_, i) => i % Math.max(1, Math.floor(worst.length / 8)) === 0).slice(0, 8) };
+}
