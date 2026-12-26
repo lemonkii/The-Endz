@@ -464,9 +464,9 @@ function updatePlayer(dt) {
   world.phys.resolve(p, 0.32, Math.max(player.y, ny), Math.max(player.y, ny) + 1.75);
   if (bike.on) { const s = bike.v < 0 ? -1 : 1, fx = -Math.sin(bike.h) * .62 * s, fz = -Math.cos(bike.h) * .62 * s, q = { x: p.x + fx, z: p.z + fz }, Y = Math.max(player.y, ny); world.phys.resolve(q, .22, Y, Y + 1.2); p.x += q.x - p.x - fx; p.z += q.z - p.z - fz; const t = { x: p.x, z: p.z }; world.phys.resolve(t, .3, Y, Y + 1.7); if (Math.hypot(t.x - p.x, t.z - p.z) > .04 || Math.hypot(p.x - player.x, p.z - player.z) > Math.abs(bike.v) * dt + .22) { p.x = player.x; p.z = player.z; bike.v *= -.25; bike.h += (Math.random() - .5) * .3; } } // the front wheel stops at walls too; in a gap too tight for a bike you bounce back out
   // people + cars push back
-  for (const o of peds.list) { if (o === peds.player || !o.visible || Math.abs(o.pos.y - player.y) > 1.7) continue; const dx = p.x - o.pos.x, dz = p.z - o.pos.z, d = Math.hypot(dx, dz); if (d < 0.62 && d > 0.001) { p.x = o.pos.x + dx / d * 0.62; p.z = o.pos.z + dz / d * 0.62; } }
+  for (const o of peds.list) { if (o === peds.player || !o.visible || Math.abs(o.pos.y - player.y) > 1.7) continue; const dx = p.x - o.pos.x, dz = p.z - o.pos.z, d = Math.hypot(dx, dz); if (d < 0.62 && d > 0.001) { p.x = o.pos.x + dx / d * 0.62; p.z = o.pos.z + dz / d * 0.62; if (world.shops?.in) world.phys.resolve(p, 0.32, Math.max(player.y, ny), Math.max(player.y, ny) + 1.75); } }      // nobody behind a counter can shove you through the wall
   for (const c of traffic.cars) {
-    if (ny > c.h || ny < -1.5) continue;
+    const cy = c.y || 0; if (ny > cy + c.h || ny < cy - 1.5) continue;
     const dx = p.x - c.x, dz = p.z - c.z; const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
     let lx = dx * cs - dz * sn, lz = dx * sn + dz * cs; const hw = c.w / 2 + 0.3, hl = c.l / 2 + 0.3;
     if (Math.abs(lx) < hw && Math.abs(lz) < hl) { if (hw - Math.abs(lx) < hl - Math.abs(lz)) lx = Math.sign(lx) * hw; else lz = Math.sign(lz) * hl; p.x = c.x + lx * cs + lz * sn; p.z = c.z - lx * sn + lz * cs; }

@@ -67,9 +67,10 @@ function material(src) {
   cache.set(src.name, m); return m;
 }
 // gives every solid surface a back (1.5 cm off the front, so the two never fight): nothing built from single sheets is ever see-through. Same mesh, no extra draw calls
+const GET = ['getX', 'getY', 'getZ', 'getW'];
 function seal(g) {
   const ix = g.index ? g.index.array : null, nv = g.attributes.position.count, nt = ix ? ix.length : nv, o = new THREE.BufferGeometry(), N = g.attributes.normal;
-  for (const [k, a] of Object.entries(g.attributes)) { const s = a.itemSize, src = a.isInterleavedBufferAttribute ? Float32Array.from({ length: nv * s }, (_, i) => a.getComponent(i / s | 0, i % s)) : a.array, d = new src.constructor(nv * s * 2); d.set(src); d.set(src, nv * s);
+  for (const [k, a] of Object.entries(g.attributes)) { const s = a.itemSize, src = a.isInterleavedBufferAttribute ? Float32Array.from({ length: nv * s }, (_, i) => a[GET[i % s]](i / s | 0)) : a.array, d = new src.constructor(nv * s * 2); d.set(src); d.set(src, nv * s);
     if (k === 'position') for (let i = 0; i < nv; i++) { d[(nv + i) * 3] += N.getX(i) * .015; d[(nv + i) * 3 + 1] += N.getY(i) * .015; d[(nv + i) * 3 + 2] += N.getZ(i) * .015; } else if (k === 'normal') for (let i = nv * 3; i < d.length; i++) d[i] = -d[i];
     o.setAttribute(k, new THREE.BufferAttribute(d, s, a.isInterleavedBufferAttribute ? false : a.normalized)); }
   const I = new Uint32Array(nt * 2); for (let i = 0; i < nt; i += 3) { const [a, b, c] = ix ? [ix[i], ix[i + 1], ix[i + 2]] : [i, i + 1, i + 2]; I[i] = a; I[i + 1] = b; I[i + 2] = c; I[nt + i] = a + nv; I[nt + i + 1] = c + nv; I[nt + i + 2] = b + nv; }

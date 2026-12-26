@@ -34,6 +34,10 @@ const POSE = {
   cross: [['spine', -.16, 0, 0], ['chest', -.10, 0, 0], ['head', .10, 0, 0], ['armL', .55, 0, -.10], ['armR', .50, 0, .10], ['foreL', .62, 0, .35], ['foreR', .70, 0, -.35], ['thighL', 1.36, 0, -.80], ['thighR', 1.36, 0, .80], ['shinL', -2.05, 0, 0], ['shinR', -2.05, 0, 0]],
   deck: [['spine', .02, 0, 0], ['head', -.40, 0, 0], ['armL', .18, 0, -.10], ['armR', .15, 0, .10], ['foreL', .92, 0, .28], ['foreR', .98, 0, -.28], ['thighL', 1.02, 0, -.09], ['thighR', 1.06, 0, .10], ['shinL', -1.12, 0, 0], ['shinR', -1.24, 0, 0], ['footL', -.06, 0, 0]],
   pint: [['armL', -.08, 0, -.12], ['foreL', .40, 0, .22], ['armR', .30, 0, .10], ['foreR', 1.42, 0, -.22], ['handR', 0, 0, 0]],
+  // a living statue with one hand out for the hat; a guitar player; somebody on a skateboard
+  statue: [['armL', .30, 0, -.50], ['foreL', .20, 0, 1.30], ['armR', .95, 0, .28], ['foreR', .70, 0, -.10], ['handR', .30, 0, 0], ['head', .06, -.35, .05], ['thighR', .20, 0, .10], ['shinR', -.30, 0, 0]],
+  strum: [['armL', .42, 0, -.42], ['foreL', 1.62, 0, .10], ['armR', .16, 0, .30], ['foreR', 1.28, 0, -.72], ['head', -.16, .25, 0], ['thighL', .06, 0, -.07], ['thighR', 0, 0, .06]],
+  skate: [['root', 0, 0, 0], ['spine', -.22, .5, 0], ['chest', -.10, .25, 0], ['head', .12, .55, 0], ['armL', .35, 0, -.75], ['armR', .20, 0, .70], ['foreL', .55, 0, 0], ['foreR', .60, 0, 0], ['thighL', .62, 0, -.26], ['thighR', .50, 0, .26], ['shinL', -.86, 0, 0], ['shinR', -.80, 0, 0], ['footL', .26, 0, 0], ['footR', .30, 0, 0]],
   snap: [['armL', 1.05, 0, .10], ['armR', 1.05, 0, -.10], ['foreL', 1.62, 0, .42], ['foreR', 1.62, 0, -.42], ['head', -.02, 0, 0], ['thighL', .08, 0, -.05]],
   ride: [['thighL', 1.5, 0, -.16], ['thighR', 1.5, 0, .16], ['shinL', -1.45, 0, 0], ['shinR', -1.45, 0, 0], ['armL', .33, 0, -.33], ['armR', .33, 0, .33], ['foreL', 1.20, 0, .2], ['foreR', 1.20, 0, -.2], ['spine', .12, 0, 0]],
   pillion: [['thighL', 1.35, 0, -.36], ['thighR', 1.35, 0, .36], ['shinL', -1.6, 0, 0], ['shinR', -1.6, 0, 0], ['armL', .46, 0, -.11], ['armR', .46, 0, .11], ['foreL', .98, 0, .47], ['foreR', .98, 0, -.47], ['spine', .08, 0, 0]],
@@ -61,7 +65,7 @@ export class Crowd {
     const p = this.make(name); Object.assign(p, { pose: at.pose || 'stand', home: at, speed: at.speed ?? 1.25 + Math.random() * .3, wait: 0 }); this.list.push(p); this.reset(p); return p;
   }
   reset(p) {
-    const h = p.home; if (h.walk) { p.walk = h.walk; p.s = h.s; p.dir = h.dir || 1; const q = h.walk.at(p.s, this.o); p.lat = p.dir * LANE; p.pa = q.a; const x = q.x - Math.cos(q.a) * p.lat, z = q.z + Math.sin(q.a) * p.lat; p.pos.set(x, this.phys.ground(x, z, .3), z); p.yaw = q.a + (p.dir < 0 ? Math.PI : 0); p.phase = h.ph ?? p.phase; p.sp = 0; p.held = 0; }
+    const h = p.home; if (h.walk) { p.walk = h.walk; p.s = h.s; p.dir = h.dir || 1; const q = h.walk.at(p.s, this.o); p.lat = p.dir * LANE; p.pa = q.a; const x = q.x - Math.cos(q.a) * p.lat, z = q.z + Math.sin(q.a) * p.lat; p.pos.set(x, this.phys.ground(x, z, (h.walk.up ?? 0) + .3), z); p.yaw = q.a + (p.dir < 0 ? Math.PI : 0); p.phase = h.ph ?? p.phase; p.sp = 0; p.held = 0; }
     else { p.pos.set(h.x, h.y ?? this.phys.ground(h.x, h.z, .3), h.z); p.yaw = h.yaw; }
   }
   pose_(p, t) {
@@ -71,6 +75,8 @@ export class Crowd {
     if (s < .98) for (const [n, x, y, z] of POSE[p.pose]) set(n, x * (1 - s), y * (1 - s), z * (1 - s));
     const R = p.rig; b.root.position.set(0, R.root, 0);
     if (s > .02) this.walk_(p, s);
+    else if (p.pose === 'statue') { const k = p.bow || 0; b.spine.rotation.x += SGN * -k * .55; b.chest.rotation.x += SGN * -k * .35; b.head.rotation.x += SGN * -k * .2; b.armR.rotation.x += SGN * -k * .5; } // not a breath, until somebody comes close: then a slow bow
+    else if (p.pose === 'skate') { b.root.position.y = R.root - .085; b.root.rotation.y = 1.25; b.spine.rotation.z += Math.sin(t * 1.7 + p.seed) * .06; }
     else if (p.pose === 'cycle') { b.root.position.y = .97 - R.top; b.root.position.z = -.20; b.root.rotation.z = -(p.tilt || 0); for (const [n, o] of [['L', 0], ['R', Math.PI]]) { const th = p.phase + o, f = .16 + .165 * Math.sin(th), h = .97 - .30 - .165 * Math.cos(th) - R.ank * .85, d = Math.min(Math.hypot(f, h), (R.a + R.b) * .9985), hip = Math.atan2(f, h) + Math.acos(Math.min(1, (R.a * R.a + d * d - R.b * R.b) / (2 * R.a * d))), bend = Math.PI - Math.acos(Math.max(-1, (R.a * R.a + R.b * R.b - d * d) / (2 * R.a * R.b))); set('thigh' + n, hip, 0, n === 'L' ? -.03 : .03); set('shin' + n, -bend); set('foot' + n, bend - hip - .12 * Math.sin(th)); } }
     else { const low = LOW[p.pose]; if (p.pose === 'sit') b.root.position.y = .50; if (low) { b.root.position.set(0, low[0], low[1]); b.root.rotation.x = -low[2]; } b.chest.rotation.x += br * .018; if (!low && p.pose !== 'sit' && p.pose !== 'ride' && p.pose !== 'pillion') { this.weight_(p, t, sway); }
       if (p.pose === 'dance') { this.dance_(p); return; }
