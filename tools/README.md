@@ -8,6 +8,7 @@ Changing the map, from `tools/blender`:
 1. Edit the plan: `city*.py` (streets, buildings, stations), `../osm/bridges.py`, `../osm/flyovers.py`. Map data for a block is in `../osm/blocks/D_<i>_<j>.json`.
 2. `bash blocks_run.sh "<i,j> <i,j>" <how many at once> 600` : one to three minutes a block, about 3 GB of memory each.
 3. `bash net.sh <i,j> <i,j>` packs the changed blocks into `assets/london`.
+   After blocks were rebuilt, run `python bill_sites.py` (billboards) as well. If only the rule for which streets carry traffic changed, `python routes.py` does that part for every block without a rebuild.
    When a new sheet of textures was added, or a new kind of thing uses an old one, run `python lite_sheets.py` afterwards: it makes the smaller sheets for phones.
 4. Checks on paper: `bridgeaudit.py`, `flyaudit.py`, `sliveraudit.py`, `tubereach.py`. In the game: serve the repository root over http and use `blockdoors.js`, `bridgewalk.js`, `flywalk.js`.
 

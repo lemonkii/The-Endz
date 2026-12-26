@@ -1,19 +1,28 @@
 # Part of city.py: more places by kind (see city_places.py): football and cricket grounds, and the fronts of theatres, cinemas, museums, libraries, police and fire stations.
 SB = lambda i, u0, u1, v0=0., v1=1.: (u0, 1 - (i + 1 - v0) / 4 + .004, u1, 1 - (i + 1 - v1) / 4 - .004)          # a stretch of one of the four strips of lit_stand, 16 m to the whole width
 NOBOWL = ('The O2', 'London Aquatics Centre', 'Lee Valley VeloPark'); PL_STAGE = []; PL_FAITH = []; PL_STNS = []
+def pl_wayin(ST_, P):                                      # stands that close right round the pitch, one or many: one way in, at the side nearest a road where nothing else is in front of it
+    c = P.centroid; R_ = [g for g in parts_of(shapely.union_all([b['q'].buffer(1.3) for b in SOL if b['c'] != 'roof' and b['mh'] < 2 and b['q'].distance(P) < 45]).buffer(-.6)) if any(Polygon(h).contains(c) for h in g.interiors)] if ST_ else []
+    if not R_: return
+    mine = {id(b) for b in ST_}; rest = [b['q'] for b in SOL if id(b) not in mine and b['c'] != 'roof' and b['mh'] < 2 and b['q'].distance(R_[0]) < 60]; best = None
+    for p in Polygon(R_[0].exterior).exterior.segmentize(8).coords:
+        L = math.dist(p, (c.x, c.y)); u = ((p[0] - c.x) / L, (p[1] - c.y) / L); w = LineString([(p[0] + u[0] * 14, p[1] + u[1] * 14), (c.x, c.y)]).buffer(2.4, cap_style='flat'); v = road.distance(Point(p)) + sum(200 + 9 * g.intersection(w).area for g in rest if g.intersects(w)) + .4 * sum(b['q'].intersection(w).area for b in ST_) / 4.8
+        if best is None or v < best[0]: best = (v, w)
+    for b in list(ST_):
+        k = sorted((g for g in parts_of(b['q'].difference(best[1])) if g.area > 12), key=lambda g: -g.area)
+        if k and b['q'].intersects(best[1]): b['q'] = k[0]; SOL.extend({**b, 'q': g} for g in k[1:])
 def pl_tag3():
     T = STRtree([b['q'] for b in SOL]); n = 0; k_ = 0
     for e in pl_('stadium'):
         if e.get('n') in NOBOWL: continue
         O = pl_poly(e).buffer(4); P_ = [g for q in pl_('pitch') + pl_('track') for g in [pl_poly(q)] if g.geom_type == 'Polygon' and O.contains(g.centroid)]
         if not P_: continue
-        P = max(P_, key=lambda g: g.area); P = Polygon(P.exterior)
+        P = max(P_, key=lambda g: g.area); P = Polygon(P.exterior); ST_ = []
         for j in T.query(O):
             b = SOL[j]; q = b['q']
             if q.intersection(O).area < .7 * q.area or q.area < 170 or b['mh'] > 1 or b['c'] == 'stone' or q.distance(P) > 40 or q.difference(P).area < 100: continue
-            if len(q.interiors) and Polygon(q.exterior).contains(P.centroid):      # a whole bowl: one way in, at the side nearest a road
-                p = min((Point(c) for c in q.exterior.segmentize(8).coords), key=lambda p: road.distance(p)); c = P.centroid; w = LineString([(p.x + (p.x - c.x) * .2, p.y + (p.y - c.y) * .2), (c.x, c.y)]).buffer(2.4, cap_style='flat'); q = max(parts_of(q.difference(w)), key=lambda t: t.area); b['q'] = q
-            b['c'] = 'ware'; b['sty'] = ('stand', 'lit_ware'); b['pit'] = P; b['h'] = max(11., min(36., b['h'] if b['h'] not in (5, 16) else 13 + q.area ** .5 / 14)); b['roof'] = None; b['plq'] = e; n += 1
+            b['c'] = 'ware'; b['sty'] = ('stand', 'lit_ware'); b['pit'] = P; b['h'] = max(11., min(36., b['h'] if b['h'] not in (5, 16) else 13 + q.area ** .5 / 14)); b['roof'] = None; b['plq'] = e; n += 1; ST_.append(b)
+        pl_wayin(ST_, P)
     drop = set()
     for e in pl_('chim') + pl_('tank') + pl_('shel'):
         g = pl_poly(e).buffer(.5); drop |= {j for j in T.query(g) if SOL[j]['q'].intersection(g).area > .7 * SOL[j]['q'].area}

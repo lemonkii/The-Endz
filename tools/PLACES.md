@@ -30,7 +30,7 @@ Counts are from `python tools/osm/placecount.py` and `python tools/osm/places.py
 | Statues, busts | about 330 | a bronze figure on a plinth |
 | War memorials, obelisks, inscribed stones | about 220 | cross, obelisk or stone |
 | Modern sculpture | about 400 | one of five made-up shapes, not the real work |
-| Mosques, temples, synagogues | 116 | domes and a minaret, a stepped tower, tiered eaves, or a gable with a round window |
+| Mosques | 57 of the 116 buildings of other faiths | domes and a minaret |
 | Small station buildings | 238 | arched windows, canopy, clock; you cannot go inside (the Tube entrances beside them do work) |
 | Factory chimneys, storage tanks, park shelters | 40, 44, 70 | brick stack, steel tank with ladder, open shelter with a bench |
 | Trees, benches, bins, post boxes, phone boxes, bus stops, signals, crossings, lamps | tens of thousands | at their mapped spots |
@@ -41,6 +41,7 @@ Counts are from `python tools/osm/placecount.py` and `python tools/osm/places.py
 | Kind | How many | What is wrong |
 |---|---|---|
 | Schools, hospitals, universities | about 1,900 buildings | the right shape and height, but look like any other block; no gates, signs or ambulance bays |
+| Temples, gurdwaras, synagogues | the other 59 | a small tower, eaves or a gable on the roof, but the walls are the same stone front as any big building; those without a building of their own on the map are not marked at all |
 | King's Cross, St Pancras | 2 | made with the big sights: right from outside, but you cannot walk in |
 | Blackfriars, Finsbury Park | 2 | tracks and platforms under a plain roof |
 | Car parks | 5,100 | plain tarmac, some parked cars, no bays or ticket machines |

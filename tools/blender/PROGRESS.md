@@ -333,10 +333,18 @@ The table of every kind, and how well the game shows it, is `../PLACES.md`.
   - Tall blocks that stand over a station (Embankment Place, Cannon Place, Victoria Place) are lifted on to its roof (`stn_over`); before, they stood inside it.
   - Liverpool Street's platforms are one floor down in real life; here they are level with the street.
 - **Places** (`city_places.py`, `2`, `3`; data from `../osm/places.py` -> `../osm/places/`): each kind is one function, called for everything of that kind in the block. A building that gets a front of its own is given a style (`b['sty'][0]`), which `PLF` (walls) and `PLR` (roof) look up.
-- Stadium stands: seats rise with the distance from the pitch (`pl_stand`), so any outline works; a closed bowl gets one way in, on the side nearest a road.
+- Stadium stands: seats rise with the distance from the pitch (`pl_stand`), so any outline works; where the stands close right round, one or many, a way in is cut on the side nearest a road (`pl_wayin`).
 - See-through things (fences, nets) are in a chunk group of their own, `c`, the only city geometry that throws pixels away.
 - `js/london.js`: the player is put back on dry land only below -4.05 m, so slipways and piers can be walked on.
 - `js/flow.js`, `nets.py`: the flyovers are now part of the road net, with heights; cars on them ignore what is below, and the other way round.
+- **Why the flyovers (and Kingsway, London Wall, half of the Westway) had no traffic:** a street counted only if it was 5.15 m wide everywhere, also a one-way one, and one narrow link of 6 m at a junction cut off everything behind it. One-way streets now need 3.4 m, and short one-way links of main roads always count (`city_routes.py`); the fit test in `netready.js` still throws out what a car cannot pass. Where both halves of a road end at a tunnel or the edge of the map, cars turn round there (`nets.py`). Lanes with traffic: 33,234 -> 39,108. Flyovers still without: the A12 at Hackney Wick, the Blackwall Tunnel approach at Greenwich, the slip road at Shepherd's Bush.
+- `routes.py`: does the streets-for-traffic step again from the saved plans, for all blocks, in ten seconds. Then `nets.py`, `netready.js`, `net.sh`.
+- **Stray strips of pavement** (`city_roads.py`, "stray strips"): short ones under a metre wide, between two bits of road, become road (never take water off the road there: it paves over every bridge in the block; `bridgeaudit.py` shows it at once). `sliveraudit.py`: 62 -> 34, all of them middles of dual carriageways or longer than 25 m.
+- `blocks.py`: outlines called "... Tube Station (building and tunnels)" are what is underground, not a building; Victoria's had stood in front of the main entrance.
+- **Shops nobody can reach** (`tiles.py`, `reach`): if there is no room to stand at a shop's door, because of a railway arch, a fence or the next house, it stays shut. 41 of 47,743.
+- **Billboards:** `bill_sites.py` must run after any rebuild, or old billboards end up across new shop doors.
+- Platforms in the street-level stations are .7 m above the hall; there is a step all along their ends (`city_station2.py`).
 - A shop front is no longer put on a wall that faces a gap under two metres (the tailor at (-4736, -4598)).
 - `blocks.py`: a nameless "station" one floor up is the canopy of a bus station, a roof on posts, not a warehouse (Victoria). Statues now carry their kind: person, bust, cross, obelisk, stone, sculpture.
 - **Phones:** `lite_sheets.py` makes the smaller sheets the phone version loads. It must run after any new sheet.
+- `bridgeaudit.py` after this round: 77 faults, 6 patches, 22 walls (before: 111, 10, 91).
