@@ -128,7 +128,7 @@ PX = 2; RW, RH = int((X1 - X0) * PX), int((Z1 - Z0) * PX); CLS = np.zeros((RH, R
 def paint(g, v, im=None):
     im = CLS if im is None else im
     for q in parts_of(g): r = [np.round((np.array(c.coords) - (X0, Z0)) * PX * 16).astype(np.int32) for c in [q.exterior, *q.interiors]]; cv2.fillPoly(im, r, v, shift=4)
-exec(open(HERE + '/city_places.py', encoding='utf8').read()); exec(open(HERE + '/city_places2.py', encoding='utf8').read()); green = pl_ground(green); GK = {}; [GK.setdefault(k, []).append(g) for k, g in green]; GK = {k: [shapely.union_all(v).difference(pond).difference(ppath).difference(bed)] for k, v in GK.items()}; GR = {k: shapely.union_all(v).intersection(CLIP).difference(road).difference(water) for k, v in GK.items()}
+exec(open(HERE + '/city_places.py', encoding='utf8').read()); exec(open(HERE + '/city_places2.py', encoding='utf8').read()); exec(open(HERE + '/city_places3.py', encoding='utf8').read()); green = pl_ground(green); GK = {}; [GK.setdefault(k, []).append(g) for k, g in green]; GK = {k: [shapely.union_all(v).difference(pond).difference(ppath).difference(bed)] for k, v in GK.items()}; GR = {k: shapely.union_all(v).intersection(CLIP).difference(road).difference(water) for k, v in GK.items()}
 for k in GR: paint(GR[k], 4)
 _isl = Polygon()
 if 1:                                                      # the map draws a bridge's piers as little islands: they are not land to walk on
@@ -220,11 +220,11 @@ def tidy(g, m=3., tol=.16):                                         # polygons w
 HALL_ = (-424., 119.), (-505., 281.); STHALL = LineString(HALL_).buffer(15, cap_style='flat'); _ps = lambda g: [[[list(c) for c in q.exterior.coords[:-1]], *[[list(c) for c in h.coords[:-1]] for h in q.interiors]] for q in parts_of(g)]
 STOUT = max((poly(b['p']) for b in D0['buildings'] if b['c'] == 'roof' and b['p'][0] and poly(b['p']).area > 40000), key=lambda q: q.area)          # the station's own outline on the map
 D['viaDeck'] = D['viaDeck'] + _ps(shapely.union_all([poly(p) for p in D['viaMass']]).intersection(STHALL)); D['viaMass'] = _ps(shapely.union_all([poly(p) for p in D['viaMass']]).difference(STHALL)); STEDGE = []
-exec(open(HERE + '/city_station.py', encoding='utf8').read()); stn_plan(); pl_tag(); SBODY = shapely.union_all([s_['S'] for s_ in STN]) if STN else Polygon(); shapely.prepare(SBODY)          # the big stations: their ground is taken out of the plain viaducts
+exec(open(HERE + '/city_station.py', encoding='utf8').read()); stn_plan(); pl_tag(); pl_tag3(); SBODY = shapely.union_all([s_['S'] for s_ in STN]) if STN else Polygon(); shapely.prepare(SBODY)          # the big stations: their ground is taken out of the plain viaducts
 for s_ in STN:
     if s_['up']: D['viaDeck'] = _ps(shapely.union_all([poly(p) for p in D['viaDeck']]).difference(s_['S'])); D['viaMass'] = _ps(shapely.union_all([poly(p) for p in D['viaMass']]).difference(s_['S']))
 viaM = shapely.union_all([poly(p) for p in D['viaMass']]); viaD = shapely.union_all([poly(p) for p in D['viaDeck']]).difference(viaM); viaA = shapely.union_all([viaM, viaD, *[s_['S'] for s_ in STN if s_['up']]]); shapely.prepare(viaA)
-SOL = [b for b in SOL if not (b['c'] == 'roof' and b['q'].intersects(SBODY) and b['q'].intersection(SBODY).area > .4 * b['q'].area)]
+SOL = stn_over(SOL)
 IN = [b for b in SOL if b['c'] != 'roof']; CANS = [b for b in SOL if b['c'] == 'roof']; SOL = []; _c = dict(viaduct=0, inside=0, cut=0, stacked=0, gone=0)
 for b in IN:
     q = b['q']

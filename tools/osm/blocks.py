@@ -102,6 +102,7 @@ def block(i, j):
         if b in ('garages', 'garage', 'shed', 'service', 'kiosk', 'hut', 'carport', 'toilets', 'greenhouse', 'boathouse', 'outbuilding') or a < 14: return 'garage', min(h or 2.9, 4.5)
         if b in ('roof', 'canopy') or t.get('building:part') == 'roof': return 'roof', h or 5
         if a > 60 and (t.get('building:material') == 'glass' or t.get('building:facade:material') == 'glass' or b == 'train_station' and dn in ('Canary Wharf', 'City')) and a < 5000: return 'office', h or 8
+        if b in ('train_station', 'transportation') and num(t.get('layer'), 0) >= 1 and not t.get('name') and not num(t.get('building:levels')) and 200 < a < 5000: return 'roof', h or 6.          # a canopy over a bus or tram station
         if b in ('train_station', 'transportation'): return ('roof', max(9, h or 12)) if a > 5000 else ('ware', h or 8)
         if b in ('stadium', 'grandstand', 'sports_hall', 'sports_centre'): return 'office', h or 16
         if (h or 0) >= 62: return 'tower' if b in ('apartments', 'residential', 'dormitory') else 'office', h
@@ -168,7 +169,15 @@ def block(i, j):
     shops = [[r1(x), r1(z), SHOPMAP.get(k, 'misc')] for e in nodes for t in [T(e)] for k in [t.get('shop') or t.get('amenity')] if k and (t.get('shop') or k in ('fast_food', 'restaurant', 'cafe', 'pub', 'bar', 'pharmacy')) for x, z in [P(e['lat'], e['lon'])] if X0 <= x < X1 and Z0 <= z < Z1]
     PLN = ('suburb', 'neighbourhood', 'quarter', 'city', 'town', 'locality', 'square', 'island', 'village'); places = [dict(n=T(e)['name'], x=r1(x), z=r1(z), k=T(e)['place']) for e in nodes if T(e).get('place') in PLN and T(e).get('name') for x, z in [P(e['lat'], e['lon'])] if X0 <= x < X1 and Z0 <= z < Z1]
     st = [dict(n=T(e).get('name', ''), k=T(e)['railway'], s=T(e).get('station', ''), net=T(e).get('network', ''), line=T(e).get('line', ''), x=r1(x), z=r1(z)) for e in nodes if T(e).get('railway') in ('station', 'subway_entrance') for x, z in [P(e['lat'], e['lon'])]]
-    statues = [[r1(x), r1(z), T(e).get('name', '')[:40], num(T(e).get('height'), 0)] for e in nodes if (T(e).get('historic') in ('monument', 'memorial') and T(e).get('memorial') in (None, 'statue', 'obelisk', 'bust', 'war_memorial', 'sculpture')) or T(e).get('artwork_type') in ('statue', 'sculpture') for x, z in [P(e['lat'], e['lon'])] if X0 <= x < X1 and Z0 <= z < Z1 and not any(q.contains(Point(x, z)) for q in lz)]
+    def stk(t):                                           # what sort of thing stands on the plinth
+        m, w, n = t.get('memorial'), t.get('artwork_type'), t.get('name', '').lower()
+        if m == 'statue' or w == 'statue' or 'statue' in n or 'figure' in n: return 'man'
+        if m == 'bust' or w == 'bust': return 'bust'
+        if m == 'obelisk' or 'obelisk' in n or 'column' in n: return 'obelisk'
+        if m in ('war_memorial', 'cross') or 'cross' in n or 'war mem' in n: return 'cross'
+        if m == 'sculpture' or w == 'sculpture': return 'art'
+        return 'stone'
+    statues = [[r1(x), r1(z), T(e).get('name', '')[:40], num(T(e).get('height'), 0), stk(T(e))] for e in nodes if (T(e).get('historic') in ('monument', 'memorial') and T(e).get('memorial') in (None, 'statue', 'obelisk', 'bust', 'war_memorial', 'sculpture', 'cross', 'stele', 'stone')) or T(e).get('artwork_type') in ('statue', 'sculpture') for x, z in [P(e['lat'], e['lon'])] if X0 <= x < X1 and Z0 <= z < Z1 and not any(q.contains(Point(x, z)) for q in lz)]
     ed = []; inner = CLIP.buffer(-.5); brg = unary_union([LineString(r['p']).buffer(r['w'] / 2, cap_style='flat') for r in roads if r['b']]) if roads else Polygon()
     for p in polys(DEEP.intersection(CLIP)):
         for rg in [p.exterior, *p.interiors]:

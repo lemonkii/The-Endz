@@ -23,6 +23,10 @@ def sort(t, g):
     if poly and b == 'houseboat': return 'home', {}
     if poly and 'bandstand' in (l, a, b): return 'band', {}
     if poly and (m in ('gasometer', 'storage_tank') and 'gas' in str(t).lower() or b == 'gasometer' or 'gas holder' in low or 'gasholder' in low and 'park' not in low) and A > 400: return 'gas', dict(h=num(t.get('height')), n=t.get('name', ''))
+    if poly and (m == 'chimney' or b == 'chimney') and A < 140: return 'chim', dict(h=num(t.get('height')))
+    if poly and m in ('storage_tank', 'silo') and 12 < A < 900: return 'tank', dict(h=num(t.get('height')))
+    if poly and a == 'shelter' and b not in (None, 'no', 'roof') and t.get('shelter_type') != 'public_transport' and 6 < A < 120: return 'shel', {}
+    if poly and b in ('train_station', 'transportation') and 60 < A < 5000 and not ((num(t.get('layer')) or 0) >= 1 and not t.get('name') and not t.get('building:levels')): return 'stn', dict(n=t.get('name', ''))
     if a == 'fountain': return 'fount', {}
     if poly and (t.get('landuse') == 'cemetery' or a == 'grave_yard' or 'burial' in low or 'churchyard' in low) and b is None and A > 250: return 'grave', {}
     if poly and l == 'stadium' and A > 9000: return 'stadium', dict(n=t.get('name', ''), s=t.get('sport', ''))

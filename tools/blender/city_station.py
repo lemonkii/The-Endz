@@ -6,6 +6,14 @@ STN_DOORS = dict(
     waterloo=dict(extra=[[(-2303, 298), (-2245, 375), (-2262, 393), (-2322, 313)], [(-2469.2, 263.1), (-2445.0, 274.4), (-2450, 285), (-2470, 275)]], doors=[
         dict(at=(-2452.6, 270.9), i=(-.424, .905), W=14.4, w=7.0, big=True),                                                      # the arch at the corner, facing the cab road
         dict(at=(-2274.0, 336.5), i=(-.799, .602), W=17., w=9.0, big=True, hall=(34., 11.), tube='WATERLOO', shops=('dots4', 'grocer2', 'books2'))]),         # Waterloo Road: a street-level hall with the way down to the Tube
+    charing=dict(doors=[dict(at=(-3233.8, -225.4), i=(.752, .659), W=15., w=7.4, big=True)]),                                     # the forecourt on the Strand
+    cannon=dict(doors=[dict(at=(-808.6, -577.1), i=(-.283, .959), W=15., w=7.4, big=True)]),
+    fenchurch=dict(doors=[dict(at=(-49.3, -595.1), i=(.954, .3), W=14., w=6.8, big=True)]),                                       # Fenchurch Place
+    euston=dict(stray=90, ext=13, doors=[dict(at=(-3785.6, -2383.6), i=(-.545, -.838), W=17., w=9., big=True), dict(at=(-3730.6, -2425.5), i=(-.559, -.829), W=13., w=6., big=True)]),
+    paddington=dict(doors=[dict(at=(-6762.7, -1123.8), i=(-.663, -.749), W=15., w=7.4, big=True)]),
+    liverpool=dict(reach=14, doors=[dict(at=(-259.4, -1264.2), i=(.316, -.949), W=15., w=7.4, big=True), dict(at=(-172.2, -1253.6), i=(-.947, -.321), W=13., w=6., big=True)]),
+    victoria=dict(stray=90, skip=('1',), doors=[dict(at=(-4552.8, 1149.3), i=(-.375, .927), W=17., w=9., big=True), dict(at=(-4493.8, 1169.4), i=(-.387, .922), W=13., w=6., big=True)]),
+    marylebone=dict(heads=('1', '3'), doors=[dict(at=(-5834.6, -1792.7), i=(-.308, -.951), W=15., w=7.4, big=True)]),
 )
 def st_unit(a, b): L = math.hypot(a, b) or 1; return a / L, b / L
 def st_rect(P, u0, u1, v0, v1): return Polygon([P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)])
@@ -16,14 +24,22 @@ def stn_plan():
     f = HERE + '/../osm/stations.json'; J_ = json.load(open(f)) if os.path.exists(f) else {}
     for key, q in J_.items():
         if tuple(q['b']) != BLOCK or key not in STN_DOORS: continue
-        G = STN_DOORS[key]; up = q['up']; d = st_unit(*q['d']); t = (d[1], -d[0]); al = lambda p: p[0] * d[0] + p[1] * d[1]; la = lambda p: p[0] * t[0] + p[1] * t[1]; back = lambda a, l: (d[0] * a + t[0] * l, d[1] * a + t[1] * l)
-        out = shapely.union_all([Polygon(q['out']).buffer(0), *[Polygon(e).buffer(.3) for e in G.get('extra', [])]]).buffer(.4, join_style='mitre').buffer(-.4, join_style='mitre'); out = max(parts_of(out), key=lambda g: g.area); out = Polygon(out.exterior).simplify(.25)
+        G = STN_DOORS[key]; up = q['up']; D['rail'] += [dict(p=[tuple(v) for v in p], v=0) for p in q.get('rail', [])]; d = st_unit(*q['d']); t = (d[1], -d[0]); al = lambda p, d=d: p[0] * d[0] + p[1] * d[1]; la = lambda p, t=t: p[0] * t[0] + p[1] * t[1]; back = lambda a, l, d=d, t=t: (d[0] * a + t[0] * l, d[1] * a + t[1] * l)
+        out = shapely.union_all([Polygon(q['out']).buffer(0), *[Polygon(e).buffer(.3) for e in G.get('extra', [])]]).buffer(.4, join_style='mitre').buffer(-.4, join_style='mitre'); out = max(parts_of(out), key=lambda g: g.area); out = Polygon(out.exterior).simplify(.25); out = max(parts_of(out.intersection(shapely.box(*(lambda r: (r[0] + .6, r[1] + .6, r[2] - .6, r[3] - .6))(CLIP.bounds)))), key=lambda g: g.area)
         pl = [(n, max(parts_of(Polygon(p).buffer(0).buffer(-.05)), key=lambda g: g.area)) for n, p in q['plat']]; hd = []
-        for n, p in pl: c = [v for v in p.exterior.coords if out.buffer(3).contains(Point(v))] or list(p.exterior.coords); m = min(map(al, c)); e = [v for v in c if al(v) < m + 2.6]; hd.append((la(np.mean(e, 0)), al(np.mean(e, 0)), p))
-        hd.sort(key=lambda h: h[0]); md = np.polyfit([h[0] for h in hd], [h[1] for h in hd], 1); hd = [h for h in hd if abs(h[1] - np.polyval(md, h[0])) < G.get('stray', 22)]; md = np.polyfit([h[0] for h in hd], [h[1] for h in hd], 1)
+        for n, p in pl: c = [v for v in p.exterior.coords if out.buffer(G.get('reach', 3)).contains(Point(v))] or list(p.exterior.coords); m = min(map(al, c)); e = [v for v in c if al(v) < m + 2.6]; hd.append((la(np.mean(e, 0)), al(np.mean(e, 0)), p, n))
+        hd.sort(key=lambda h: h[0]); hd = [h for h in hd if h[3] in G.get('heads', (h[3],)) and h[3] not in G.get('skip', ())]; hd = [h for h in hd if not any(abs(h[0] - k[0]) < 2.6 and k[1] < h[1] - 3 for k in hd)]; md = np.polyfit([h[0] for h in hd], [h[1] for h in hd], 1); hd = [h for h in hd if abs(h[1] - np.polyval(md, h[0])) < G.get('stray', 22)]; md = np.polyfit([h[0] for h in hd], [h[1] for h in hd], 1)
+        if 'ext' in G:                                    # platforms that start further back than their neighbours are run out to the same line
+            rl = shapely.union_all([LineString(k['p']) for k in D['rail'] if len(k['p']) > 1 and LineString(k['p']).distance(out) < 5]).buffer(1.7); new = {}
+            for h in hd:
+                a = min(k[1] for k in hd if abs(k[0] - h[0]) <= G['ext'])
+                if h[1] - a < 2: continue
+                X = [la(v) for v in h[2].intersection(LineString([back(h[1] + 6, h[0] - 9), back(h[1] + 6, h[0] + 9)]).buffer(1)).bounds and [c for g in parts_of(h[2].intersection(LineString([back(h[1] + 6, h[0] - 9), back(h[1] + 6, h[0] + 9)]).buffer(1))) for c in g.exterior.coords]]; l0, l1 = (min(X), max(X)) if X else (h[0] - 2, h[0] + 2)
+                q_ = max(parts_of(h[2].union(Polygon([back(a, l0), back(a, l1), back(h[1] + 6, l1), back(h[1] + 6, l0)]).difference(rl)).buffer(.1).buffer(-.1)), key=lambda g: g.area); new[id(h[2])] = (h[0], a, q_, h[3])
+            pl = [(n, new[id(p)][2] if id(p) in new else p) for n, p in pl]; hd = [new.get(id(h[2]), h) for h in hd]; md = np.polyfit([h[0] for h in hd], [h[1] for h in hd], 1)
         H = [back(np.polyval(md, hd[0][0] - 90), hd[0][0] - 90), *[back(h[1], h[0]) for h in hd], back(np.polyval(md, hd[-1][0] + 90), hd[-1][0] + 90)]; conc = Polygon([*H, *[(p[0] - d[0] * 500, p[1] - d[1] * 500) for p in H[::-1]]]).buffer(0).intersection(out); conc = max(parts_of(conc), key=lambda g: g.area)
         via = shapely.union_all([poly(p) for p in D['viaMass']]); dk = shapely.union_all([poly(p) for p in D['viaDeck']]); PLU = shapely.union_all([p for n, p in pl])
-        S = shapely.union_all([out, PLU.buffer(1.), PLU.buffer(7.).intersection(via.union(dk))]).buffer(.3, join_style='mitre').buffer(-.3, join_style='mitre') if up else out; S = max(parts_of(S), key=lambda g: g.area); S = Polygon(S.exterior).simplify(.12)
+        S = shapely.union_all([out, PLU.buffer(1.), PLU.buffer(7.).intersection(via.union(dk))]).buffer(.3, join_style='mitre').buffer(-.3, join_style='mitre') if up else out; S = max(parts_of(S), key=lambda g: g.area); S = max(parts_of(S.intersection(shapely.box(*CLIP.bounds))), key=lambda g: g.area); S = Polygon(S.exterior).simplify(.12)
         SB = shapely.union_all([dk, road.buffer(.6)]).intersection(S.difference(conc.buffer(8))) if up else Polygon(); SB = shapely.union_all([g for g in parts_of(SB) if g.area > 30]) if up else SB; SM = S.difference(SB)
         s_ = dict(key=key, n=q['n'], up=up, d=d, t=t, al=al, la=la, back=back, out=out, S=S, SB=SB, SM=SM, conc=conc, H=H, plat=pl, heads=hd, G=G, B=HV if up else PAVE, PY=HV + .7 if up else PAVE + .7, C=HV + .7 if up else PAVE + .012, EV=HV + 10. if up else 12.5, r=math.atan2(-d[1], d[0]), rt=math.atan2(-t[1], t[0])); s_['doors'] = []
         for g in G['doors']:
@@ -34,6 +50,18 @@ def stn_plan():
             else: e['void'] = Polygon(); e['room'] = st_rect(P, -1.2, 6, -g['w'] / 2, g['w'] / 2)
             s_['doors'].append(e)
         STN.append(s_); STN_DRY.append(dict(e=[round(float(v), 1) for p in conc.buffer(2.8).simplify(.5).exterior.coords[:-1] for v in p], n=q['n'].title().replace("'S", "'s"), y=round(s_['EV'] + 3, 1), c=round(s_['C'], 2), p=[round(float(v), 1) for p in out.simplify(1.2).exterior.coords[:-1] for v in p])); log('station', q['n'], 'body', round(S.area), 'concourse', round(conc.area), 'over roads', round(SB.area), 'platforms', len(pl), 'in line', len(hd))
+def stn_over(S_):                                          # what the map has standing inside a station: roofs go, tall blocks are lifted on to its roof (Embankment Place, Cannon Place, Victoria Place), the rest is the station itself
+    for s in STN:
+        S, y, out, n = s['S'], s['EV'] + 2.85, [], 0
+        for b in S_:
+            if not b['q'].intersects(S): out.append(b); continue
+            i = b['q'].intersection(S).area
+            if i < .04 * b['q'].area or i < 8: out.append(b); continue
+            if b['c'] == 'roof' and i > .4 * b['q'].area: continue
+            if i < .96 * b['q'].area: out += [{**b, 'q': g} for g in parts_of(b['q'].difference(S)) if g.area > 12]
+            if b['h'] > y + 4 and not b.get('x'): k = [{**b, 'q': g, 'mh': max(b['mh'], y), 'c': 'office' if b['c'] == 'roof' else b['c']} for g in parts_of(b['q'].intersection(S)) if g.area > 40]; out += k; n += len(k)
+        S_ = out; log('lifted on to the roof of', s['n'], n)
+    return S_
 def stn_paint():                                           # the class map: solid, but for the halls you can walk into from the street
     for s in STN:
         paint(s['SM'] if s['up'] else s['S'], 3)

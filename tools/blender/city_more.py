@@ -20,9 +20,10 @@ for q in D.get('foot', []):
     for t in np.arange(14, l_.length - 8, 26) if not q.get('own') else (): c = l_.interpolate(t); isw(c.x, c.y) and box(L_('pier_stone'), c.x, -7, c.y, 1.1, 6.6, min(w, 3), 0, (0, 0, .5, 2.5), g='s', skip='tb', tint=96)
 exec(open(HERE + '/city_fly.py', encoding='utf8').read())
 NST = 0
-for x, z, n_, h_ in [(4486.2, 444.6, *q[2:]) if q[2] == 'Standing Figure (Man)' and abs(q[0] - 4486.8) < 1 else q for q in D.get('statues', [])]:          # one stood in the doorway of a chicken shop
+for x, z, n_, h_, *k5 in [(4486.2, 444.6, *q[2:]) if q[2] == 'Standing Figure (Man)' and abs(q[0] - 4486.8) < 1 else q for q in D.get('statues', [])]:          # one stood in the doorway of a chicken shop
     if at(x, z) not in (0, 4) or any(at(x + a, z + b) in (1, 2, 3) for a, b in ((1.1, 0), (-1.1, 0), (0, 1.1), (0, -1.1))) or near(x, z, 1.2): continue
     q = road_at(x, z, 40); r = math.atan2(q[1] - x, q[2] - z) if q else 0; NST += 1; k = dict(g='d', tint=112)
+    if k5 and k5[0] not in ('man', 'bust'): pl_plinth(k5[0], x, z, r, h_, int(abs(x * 13 + z * 7))); continue          # crosses, obelisks, stones and sculpture (city_places3.py)
     box(L_('pier_stone'), x, PAVE, z, 1.9, .3, 1.9, r, fit=2.6, **k); box(L_('pier_stone'), x, PAVE + .3, z, 1.35, 1.75, 1.35, r, fit=2.6, **k); box(L_('pier_stone'), x, PAVE + 2.05, z, 1.55, .16, 1.55, r, fit=2.6, **k); y = PAVE + 2.21; B_ = dict(g='d', tint=74); c, s_ = math.cos(r), math.sin(r); P = lambda u, v: (x + u * c + v * s_, z - u * s_ + v * c)
     # a bronze figure: rings of eight round a body, arms and a head, so it reads as a person and not as boxes
     rs = random.Random(int(x * 7 + z * 13)); coat = rs.random() < .6; UVB = sw('char')

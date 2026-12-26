@@ -275,7 +275,7 @@ def pl_build():
     global PL_COL; n0 = len(COL); nq = sum(b.nv for b in BK.values()); pl_river(); pl_sport(); pl_playground()
     for e in pl_('band'): g = pl_poly(e); at(g.centroid.x, g.centroid.y) in (0, 3, 4) and pl_bandstand(g)
     for e in pl_('gas'): g = pl_poly(e); 'partment' in e.get('n', '') or pl_gas(e, g)
-    nf = sum(pl_fountain(e, pl_poly(e)) for e in pl_('fount')); pl_graves(); PL_COL = (n0, len(COL)); log('places: fountains', nf, '| everything together', (sum(b.nv for b in BK.values()) - nq) // 4, 'quads', len(COL) - n0, 'boxes')
+    nf = sum(pl_fountain(e, pl_poly(e)) for e in pl_('fount')); pl_graves(); pl_stages(); pl_works(); pl_stations(); pl_faiths(); PL_COL = (n0, len(COL)); log('places: fountains', nf, '| everything together', (sum(b.nv for b in BK.values()) - nq) // 4, 'quads', len(COL) - n0, 'boxes')
 def pl_sweep():                                             # no bin, tree or lamp in the middle of a pitch, a swing or a slipway
     if not PL_ZONE and not PL_SLIP: return
     z = shapely.union_all([g for g in PL_ZONE if not g.is_empty] + [PL_OPEN.buffer(1.5)]); shapely.prepare(z); n = 0; own = {id(c) for c in COL[PL_COL[0]:PL_COL[1]]}; gone_ = set()

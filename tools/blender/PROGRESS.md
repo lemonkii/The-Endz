@@ -322,3 +322,21 @@ Asked for: all of central London (zones 1 and 2; Canary Wharf, the City, Mayfair
 - **Flyovers** (`../osm/flyovers.py` = one plan for the whole map, `city_fly.py` draws it; before, each block made its own): ramps start flush with the street and are solid, slip roads join at one height, decks closer than their widths meet in the middle and share one barrier, buildings are cut back (`FL.clear`), lamps and trees under a deck go, no kerb across the foot of a ramp (`FL.FOOT`, added in city_roads.py). Newham Way (block 3,-1) was a 20 m stub because block 3,0 keeps that road level: it is level in both now (`LEVEL`). Checks: `python flyaudit.py` (does each go on in the next block), `flywalk.js` run(from,to) over `cap/flywalk.json` (26 lines, 12.9 km). No traffic runs on the flyovers.
 - Flyover results (26 December): all 26 walked end to end; every shop door in the eleven blocks opened (6,401); cars at all 28 ramp ends touch nothing, except once a car at the foot of the Silvertown ramp (5980, 1489), where the road ends (2 runs in 11). `sliveraudit.py` lists 278 thin strips of pavement (.7 to .95 m) between the halves of dual carriageways: none on a bridge, left as central reservations.
 
+
+## Places (26 December 2026, in the cloud), for "Waterloo is just a big load of garages" and "build what is actually on the maps"
+
+The table of every kind, and how well the game shows it, is `../PLACES.md`.
+
+- **Linux:** the build runs there unchanged. Three blocks at once in 15 GB; about four minutes a block.
+- **Big stations** (`city_station.py`, `city_station2.py`; shapes from `../osm/stations.py` -> `stations.json`): Waterloo, Charing Cross, Cannon Street, Fenchurch Street (tracks up on arches: stairs behind the street arch), Euston, Paddington, Liverpool Street, Victoria, Marylebone (level with the street). Outline, platforms, their numbers and the tracks are the map's; `STN_DOORS` says where the street arches are. Waterloo also has a street-level hall with the way down to the Tube. Options there: `stray` (how far a platform end may be out of line), `skip`, `heads`, `reach`, `ext` (short platforms run out to the common line, Euston).
+  - Paddington's, Liverpool Street's and part of Victoria's tracks are "covered" or "tunnel" on the map, so `blocks.py` leaves them out; `stations.py` puts them back (`rail`).
+  - Tall blocks that stand over a station (Embankment Place, Cannon Place, Victoria Place) are lifted on to its roof (`stn_over`); before, they stood inside it.
+  - Liverpool Street's platforms are one floor down in real life; here they are level with the street.
+- **Places** (`city_places.py`, `2`, `3`; data from `../osm/places.py` -> `../osm/places/`): each kind is one function, called for everything of that kind in the block. A building that gets a front of its own is given a style (`b['sty'][0]`), which `PLF` (walls) and `PLR` (roof) look up.
+- Stadium stands: seats rise with the distance from the pitch (`pl_stand`), so any outline works; a closed bowl gets one way in, on the side nearest a road.
+- See-through things (fences, nets) are in a chunk group of their own, `c`, the only city geometry that throws pixels away.
+- `js/london.js`: the player is put back on dry land only below -4.05 m, so slipways and piers can be walked on.
+- `js/flow.js`, `nets.py`: the flyovers are now part of the road net, with heights; cars on them ignore what is below, and the other way round.
+- A shop front is no longer put on a wall that faces a gap under two metres (the tailor at (-4736, -4598)).
+- `blocks.py`: a nameless "station" one floor up is the canopy of a bus station, a roof on posts, not a warehouse (Victoria). Statues now carry their kind: person, bust, cross, obelisk, stone, sculpture.
+- **Phones:** `lite_sheets.py` makes the smaller sheets the phone version loads. It must run after any new sheet.

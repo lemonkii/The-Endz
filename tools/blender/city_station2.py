@@ -62,7 +62,7 @@ def st_stn(s):
     for q in chunks(PLU): st_tris(L_('slabs_hs'), tri(q), PY, flag=5, tint=112)
     st_cover(PLU, B - .3, PY, r, .22, 26, over=False)
     # ---- shops along the outside walls of the concourse, and what the doors keep clear
-    keep = shapely.union_all([*[st_rect(e['P'], -3, e['void'].bounds[0] * 0 + (e['stair']['u1'] + 9 if up else 12), -e['W'] / 2 - 1.2, e['W'] / 2 + 1.2) for e in s['doors']], LineString(s['H']).buffer(17)]); fl = shapely.union_all([LineString([a, b]).buffer(6.2, cap_style='square', join_style='mitre') for a, b, nx, nz, z in FR]); strip = conc.intersection(fl).difference(keep).buffer(-1.2, join_style='mitre').buffer(1.2, join_style='mitre'); strip = shapely.union_all([g for g in parts_of(strip) if g.area > 45]); inner = conc.difference(strip); pin = prep(inner); sh = 0; SW_ = L_('lit_stn_shop')
+    keep = shapely.union_all([*[st_rect(e['P'], -3, e['stair']['u1'] + 9 if up else 12, -e['W'] / 2 - 1.2, e['W'] / 2 + 1.2) for e in s['doors']], LineString(s['H']).buffer(17)]); fl = shapely.union_all([LineString([a, b]).buffer(6.2, cap_style='square', join_style='mitre') for a, b, nx, nz, z in FR]); strip = conc.intersection(fl).difference(keep).buffer(-1.2, join_style='mitre').buffer(1.2, join_style='mitre'); strip = shapely.union_all([g for g in parts_of(strip) if g.area > 45]); inner = conc.difference(strip); pin = prep(inner); sh = 0; SW_ = L_('lit_stn_shop')
     for a, b, L, nx, nz in st_ring_edges(strip):
         m = Point((a[0] + b[0]) / 2 + nx * .5, (a[1] + b[1]) / 2 + nz * .5)
         if not pin.contains(m) or L < .3: continue
@@ -78,7 +78,7 @@ def st_stn(s):
     OUT_ = []                                                # things already standing about, as circles
     clear_ = lambda x, z, m: all(math.hypot(x - a, z - b) > m + c for a, b, c in OUT_)
     G0 = 2.4; hs = [h for h in s['heads'] if conc.buffer(4).contains(Point(back(h[1] - 1, h[0])))]; posts = []; pconc = prep(conc.buffer(-.6))
-    for i, (l, a, p) in enumerate(hs):
+    for i, (l, a, p, *_) in enumerate(hs):
         w = min(8., max(4.2, p.intersection(LineString([back(a + 14, l - 12), back(a + 14, l + 12)])).length)); posts.append((l - w / 2, l + w / 2, a - G0)); P = lambda v, u=0.: back(a - G0 + u, l + v); n = max(2, int((w - 1.3) / .9)); x0 = -(n * .9 + 1.3) / 2; op = 1 + i % max(1, n - 1); v = x0
         for k in range(n + 1):                              # n slim gates and one wide one that stands open
             c = P(v); box(B_, *(c[0], C, c[1]), .22, 1.05, 1.5, rt, BC(1), top=BC(5), g='d', flag=8); solid(*c, .22, 1.5, rt, C - .2, C + 1.1); g = 1.3 if k == op else .9
@@ -101,7 +101,7 @@ def st_stn(s):
     for l in TRK:
         for e in (0, -1):
             p = Point(l.coords[e])
-            if p.distance(hl) > 22 or not S.buffer(1).contains(p) or any(math.dist((p.x, p.y), v) < 2.4 for v in used): continue
+            if p.distance(hl) > (75 if 'ext' in s['G'] else 22) or not S.buffer(1).contains(p) or any(math.dist((p.x, p.y), v) < 2.4 for v in used): continue
             l_ = l if e == 0 else LineString(l.coords[::-1]); x = l_.intersection(hl.buffer(1.6)); s0 = max([l_.project(Point(c)) for g in getattr(x, 'geoms', [x]) for c in g.coords], default=0.) + 1.2
             if l_.length < s0 + 60 or al(l_.interpolate(s0 + 30).coords[0]) < al(l_.interpolate(s0).coords[0]): continue
             used.append((p.x, p.y)); a, b = l_.interpolate(s0), l_.interpolate(s0 + 1); q = math.atan2(-(b.y - a.y), b.x - a.x); w = lambda u, v: (a.x + math.cos(q) * u + math.sin(q) * v, a.y - math.sin(q) * u + math.cos(q) * v)
@@ -247,7 +247,7 @@ def stn_people():                                          # people on the conco
     for s in STN:
         R_ = random.Random(5); C, PY, al, la, back = s['C'], s['PY'], s['al'], s['la'], s['back']; sp = s['spots'][:]; R_.shuffle(sp); y = round(C, 2)
         for c in sp[:min(70, len(sp) // 3)]: IDLE.append([round(c[0], 1), round(c[1], 1), round(R_.uniform(-3.1, 3.1), 2), y])
-        for l, a, p in s['heads']:
+        for l, a, p, *_ in s['heads']:
             A = [al(c) for c in p.exterior.coords]
             for k in range(9):
                 g = p.buffer(-1.5).intersection(LineString([back(min(A) + 8 + k * 17 + R_.uniform(-3, 3), -9e4), back(min(A) + 8 + k * 17 + R_.uniform(-3, 3), 9e4)]))
