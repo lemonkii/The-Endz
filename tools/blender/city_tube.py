@@ -15,7 +15,7 @@ def _road_dir(x, z):
 _wk, _wl = cv2.connectedComponents((cv2.distanceTransform((~np.isin(CLS, (2, 3))).astype(np.uint8), cv2.DIST_L2, 5) / PX > .45).astype(np.uint8)); _wn = np.bincount(_wl[(CLS == 1) & (_wl > 0)], minlength=_wk) / PX / PX      # ground you can walk to from a road, through gaps a metre wide
 def _open(x, z): l_ = _wl[int((z - Z0) * PX), int((x - X0) * PX)]; return l_ > 0 and _wn[l_] > 4000
 for key, (nm, ent) in TSITE.items():
-    best = None
+    best = (0., *STN_KIOSK[key]) if key in STN_KIOSK else None          # inside a station, laid out by hand
     for R_ in (60, 140):                                   # nothing near the real doors: look further along the street
         if best is not None: break
         for ex, ez in ent:

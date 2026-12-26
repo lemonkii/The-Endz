@@ -24,7 +24,7 @@ bpave = bridge.difference(road).intersection(water.buffer(3)); deck = shapely.un
 for b in SOL:
     if b['mh'] < 2.3 and b['c'] != 'roof': paint(b['q'], 3)
 [paint(q_, 3) for q_ in FOREIGN]
-log('repainted')
+stn_paint(); log('repainted')
 # ---- whole streets: pieces of the same road joined end to end
 _grp = {}
 for r in D['roads']:

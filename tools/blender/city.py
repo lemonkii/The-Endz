@@ -43,6 +43,7 @@ for n, g in dict(lit_props_l=.95, street_a=1, cut_tree=2.5, cut_autumn=.92, glow
 sheet('tb_stone', 4); sheet('lit_viaduct2', 18, 10.7, 2); sheet('lit_viaduct3', 18, 10.7, 2); SH['lit_offg']['gain'] = .8
 for n in ('lit_geo', 'lit_stuc', 'lit_mans', 'lit_stuc_p', 'lit_stuc_b', 'lit_stuc_y'): sheet(n, 10, 14, 2, .85)      # new sheets always go last: finished blocks remember their numbers
 for n in WSHOPS: sheet('lit_shop_' + n, 6.2, 3.4)
+for n, w, g in (('lit_stn_front', 12, .8), ('lit_stn_side', 12, .7), ('stn_glass', 6, .9), ('stn_floor', 4, .9), ('lit_stn_bits', 1, .9), ('lit_stn_board', 5.2, 1.), ('lit_stn_shop', 11.4, .95), ('lit_stn_names', 8, .9), ('lit_stn_train', 20, .8), ('lit_stn_nums', 1, .9)): sheet(n, w, gain=g)          # railway stations (textures_places.py)
 L_ = lambda n: SH[n]['i']
 # river_bits is a 4 x 4 board of plain colours; this picks a square
 SW = dict(white=(0, 0), char=(1, 0), redwood=(2, 0), black=(3, 0), pale=(0, 1), lilac=(1, 1), oak=(2, 1), blue=(3, 1), night=(0, 2), milk=(1, 2), straw=(2, 2), amber=(3, 2), stone=(0, 3), mud=(1, 3), red=(2, 3), dark=(3, 3))
@@ -218,7 +219,11 @@ def tidy(g, m=3., tol=.16):                                         # polygons w
 HALL_ = (-424., 119.), (-505., 281.); STHALL = LineString(HALL_).buffer(15, cap_style='flat'); _ps = lambda g: [[[list(c) for c in q.exterior.coords[:-1]], *[[list(c) for c in h.coords[:-1]] for h in q.interiors]] for q in parts_of(g)]
 STOUT = max((poly(b['p']) for b in D0['buildings'] if b['c'] == 'roof' and b['p'][0] and poly(b['p']).area > 40000), key=lambda q: q.area)          # the station's own outline on the map
 D['viaDeck'] = D['viaDeck'] + _ps(shapely.union_all([poly(p) for p in D['viaMass']]).intersection(STHALL)); D['viaMass'] = _ps(shapely.union_all([poly(p) for p in D['viaMass']]).difference(STHALL)); STEDGE = []
-viaM = shapely.union_all([poly(p) for p in D['viaMass']]); viaD = shapely.union_all([poly(p) for p in D['viaDeck']]).difference(viaM); viaA = shapely.union_all([viaM, viaD]); shapely.prepare(viaA)
+exec(open(HERE + '/city_station.py', encoding='utf8').read()); stn_plan(); SBODY = shapely.union_all([s_['S'] for s_ in STN]) if STN else Polygon(); shapely.prepare(SBODY)          # the big stations: their ground is taken out of the plain viaducts
+for s_ in STN:
+    if s_['up']: D['viaDeck'] = _ps(shapely.union_all([poly(p) for p in D['viaDeck']]).difference(s_['S'])); D['viaMass'] = _ps(shapely.union_all([poly(p) for p in D['viaMass']]).difference(s_['S']))
+viaM = shapely.union_all([poly(p) for p in D['viaMass']]); viaD = shapely.union_all([poly(p) for p in D['viaDeck']]).difference(viaM); viaA = shapely.union_all([viaM, viaD, *[s_['S'] for s_ in STN if s_['up']]]); shapely.prepare(viaA)
+SOL = [b for b in SOL if not (b['c'] == 'roof' and b['q'].intersects(SBODY) and b['q'].intersection(SBODY).area > .4 * b['q'].area)]
 IN = [b for b in SOL if b['c'] != 'roof']; CANS = [b for b in SOL if b['c'] == 'roof']; SOL = []; _c = dict(viaduct=0, inside=0, cut=0, stacked=0, gone=0)
 for b in IN:
     q = b['q']
@@ -277,6 +282,7 @@ log('buildings cleaned', _c, len(SOL), '| small ones made kiosks, floating scrap
 for b in SOL:
     if b['mh'] < 2.3 and b['c'] != 'roof': paint(b['q'], 3)
 [paint(q_, 3) for q_ in FOREIGN]
+stn_paint()
 LM = {l['id']: l for l in D['landmarks']}; exec(open(HERE + '/city_roads.py', encoding='utf8').read()); LBASE = dict(shard=(54, 46), gherkin=(48, 48), cheesegrater=(46, 56))
 for k, (w, d) in LBASE.items():
     l = LM[k]; c, s_ = math.cos(l['r']), math.sin(l['r']); paint(Polygon([(l['x'] + a * w / 2 * c + b * d / 2 * s_, l['z'] - a * w / 2 * s_ + b * d / 2 * c) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]) if k != 'gherkin' else Point(l['x'], l['z']).buffer(25.5), 3)
@@ -730,6 +736,7 @@ for b in SOL if not HOME else []:                          # upper floors that s
 log('columns under upper floors', _npi)
 _fr = shapely.union_all([Polygon([(q[0] + u * math.cos(q[2]) + v * math.sin(q[2]), q[1] - u * math.sin(q[2]) + v * math.cos(q[2])) for u, v in ((-.4, -.3), (q[3] + .4, -.3), (q[3] + .4, 3.2), (-.4, 3.2))]) for q in ROOMS]).difference(road).difference(water).intersection(CLIP); paint(_fr.intersection(shapely.union_all(list(GR.values()))), 0); GR = {k: g.difference(_fr) for k, g in GR.items()}
 allg = shapely.union_all(list(GR.values())); isl = shapely.union_all([Point(TBP(sx * 41, 0)).buffer(36) for sx in (-1, 1)]).difference(water).difference(deck).difference(pave); paint(isl, 0); pv = shapely.union_all([isl, shapely.union_all([pave, road0, road.buffer(4)]).intersection(CLIP).difference(road).difference(water).difference(allg).difference(pond).difference(ppath).difference(bed), bpave, _fr]).difference(EREG); road = road.difference(EREG.buffer(-.02)); GR = {k: g.difference(EREG) for k, g in GR.items()}
+pv = pv.difference(SBODY.buffer(-.05)) if STN else pv
 exec(open(HERE + '/city_tube.py', encoding='utf8').read())
 stone_z = sbox(X0, Z0, X1, -360) if HOME else shapely.union_all([q for n, q, v in districts.POLY if v['big'] in ('stone', 'office')]).buffer(1).intersection(CLIP)
 _fl = [b['q'].buffer(-.3) for b in SOL if b['mh'] < .5 and b['c'] != 'roof' and not b['x']] + [q_.buffer(-.3) for q_ in FOREIGN]; _ft = STRtree(_fl)
@@ -903,7 +910,9 @@ for p in D['viaMass']:
             for a, b in zip(ring, ring[1:] + ring[:1]):
                 L = math.hypot(b[0] - a[0], b[1] - a[1])
                 if L < .05: continue
-                mx, mz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2; nx, nz = (b[1] - a[1]) / L, -(b[0] - a[0]) / L; r = math.atan2(-(b[1] - a[1]), b[0] - a[0]); solid(mx, mz, L + .2, .4, r, 0, HV)
+                mx, mz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2; nx, nz = (b[1] - a[1]) / L, -(b[0] - a[0]) / L; r = math.atan2(-(b[1] - a[1]), b[0] - a[0])
+                if STN and SBODY.contains(Point(mx + nx * .8, mz + nz * .8)): continue          # the tracks run on into a station
+                solid(mx, mz, L + .2, .4, r, 0, HV)
                 if _isl.contains(Point(mx, mz)): tiled(L_('pier_stone'), a, b, -6, HV, tint=104); continue          # a pier of a railway bridge standing in the river: stone, no arches or brick wall
                 if STOUT.buffer(4).contains(Point(mx, mz)):      # the station's walls: plain brick here, its real fronts are in station.glb
                     tiled(L_('stock'), a, b, ROAD, HV, tint=112); STEDGE.append((round(a[0], 2), round(a[1], 2), round(b[0], 2), round(b[1], 2), int(STHALL.buffer(1.5).contains(Point(mx, mz)) or STOUT.buffer(-9).contains(Point(mx, mz)))))
@@ -915,7 +924,9 @@ for p in D['viaDeck']:
         for ring in simplify(q):
             for a, b in zip(ring, ring[1:] + ring[:1]):
                 mx, mz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2; L = math.hypot(b[0] - a[0], b[1] - a[1])
-                if L > .3: wall(L_('river_bits'), a, b, HV - 1.2, HV + .9, sw('blue'), tint=100)
+                nx, nz = (b[1] - a[1]) / (L or 1), -(b[0] - a[0]) / (L or 1); on_ = viaA.contains(Point(mx + nx * .8, mz + nz * .8))          # no parapet across the tracks where the deck joins the arches
+                if L > .3: wall(L_('river_bits'), a, b, HV - 1.2, HV - .02 if on_ else HV + .9, sw('blue'), tint=100)
+stn_build()
 for r_ in D['rail']:                                       # tracks on the ground
     for a, b in zip(r_['p'], r_['p'][1:]) if not r_['v'] else ():
         L = math.dist(a, b)
@@ -966,5 +977,5 @@ if 1:                                                    # the finished plan, fo
     pickle.dump({k: globals()[k] for k in 'ACC cobb PLANT SOL PROPS COL CHN JUNC HEADS ZEB MIDS BAYS BUS GR road water viaA viaD deck DOORS MOUTHS ROOMS LAMPS LIGHTS lawn yard pv CLS X0 Z0 X1 Z1 PX POSTED ESTR EREG MREG RING EXITS'.split()} | dict(ROADS=D['roads']), open(HERE + ('/plan_dump.pkl' if HOME else f'/../osm/blocks/plan_{TAG}.pkl'), 'wb')); os._exit(0) if os.environ.get('DUMP') else 0
 # ---------------------------------------------------------------- bridges for walkers, flyovers, statues, then everything is filed for tiles.py
 exec(open(HERE + '/city_more.py', encoding='utf8').read())
-exec(open(HERE + '/city_routes.py', encoding='utf8').read())
+exec(open(HERE + '/city_routes.py', encoding='utf8').read()); stn_people()
 exec(open(HERE + '/city_out.py', encoding='utf8').read())

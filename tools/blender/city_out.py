@@ -25,6 +25,7 @@ for l in LAMPS:
 for r in ROOMS:
     if min(r[0] - X0, X1 - r[0], r[1] - Z0, Z1 - r[1]) > (0 if NEXT else 9): frag(r[0], r[1])['rooms'].append([*[round(float(v), 3) for v in r[:5]], r[5]])
 for w in WALK:
+    if len(w) % 2: frag(w[1], w[2])['walk'].append(w); continue          # up on a station: its height, then the points
     q = [w[k:k + 2] for k in range(0, len(w), 2)]; cur = [q[0]]                      # a path is cut where it passes from one tile to the next
     for a, b in zip(q, q[1:]):
         cur.append(b)
@@ -41,6 +42,6 @@ for (a, b), f in FR_.items(): f['col'] = np.array(f['col'], np.float32).reshape(
 far_ = lambda x: x > 1150                                  # the docks of the video, which stand by themselves
 DOCK = dict(col=[c for c in COL if far_(c[0])], lamps=[l for l in LAMPS if far_(l[0])], lights=[l for l in LIGHTS if far_(l[0])], props={k: [p for p in v if far_(p[0])] for k, v in PROPS.items()}) if HOME else None
 G_ = dict(block=BLOCK, ext=(X0, Z0, X1, Z1), LIGHTS=np.array([l for l in LIGHTS if mine(l[0], l[1])], np.float32), CLS=CLS, WATER=np.array([t for q in chunks(water.intersection(CLIP)) for t in tri(q)], np.float32).reshape(-1, 2), COL=np.array([c for c in COL_ if c[5] < 1.2 and c[6] > .5], np.float32),
-    SIG=np.array([p for p in PROPS.get('signal', []) if mine(p[0], p[2])], np.float32).reshape(-1, 5), TUBES=[[t[0], t[1], *[float(v) for v in t[2:5]], *t[5:]] for t in TUBES], ROUTE=ROUTE, RAILV=RAILV, HV=HV, PLACES=D['places'], STATIONS=D.get('stations', []), SOLID=[(np.round(np.array(b['q'].exterior.coords), 1), b['h'], b['mh'], b['style'][0], b['style'][1]) for b in SOL if b['c'] != 'roof' and not b['x']],
+    SIG=np.array([p for p in PROPS.get('signal', []) if mine(p[0], p[2])], np.float32).reshape(-1, 5), TUBES=[[t[0], t[1], *[float(v) for v in t[2:5]], *t[5:]] for t in TUBES], ROUTE=ROUTE, RAILV=RAILV, HV=HV, PLACES=D['places'], STATIONS=D.get('stations', []), STN=STN_DRY, SOLID=[(np.round(np.array(b['q'].exterior.coords), 1), b['h'], b['mh'], b['style'][0], b['style'][1]) for b in SOL if b['c'] != 'roof' and not b['x']],
     ORDER=[(n, SH[n]['w'], SH[n]['gain'], int(n.startswith(('cut_', 'foliage')))) for n in ORDER], HOME=dict(hall=[*HALL_, 15], estate=[*EP, ER], dock=DOCK) if HOME else None)
 pickle.dump(G_, open(OUTB + f'g_{TAG}.pkl', 'wb'), 4); log('FILED', TAG, 'quads', TR // 2, 'rooms', len(ROOMS), 'tubes', len(TUBES), 'tiles', len(FR_), 'lights', len(G_['LIGHTS']))

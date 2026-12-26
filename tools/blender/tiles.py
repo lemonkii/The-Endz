@@ -63,6 +63,15 @@ def sheets(ORDER):                                         # every texture sheet
         a = a * 0 if n.startswith('glow_') else a; a = a if n.startswith(('lit_', 'glow_', 'cut_', 'foliage')) else a * 0 + 255; c = im[..., :3]; up = c.shape[0] < 512 or c.shape[1] < 512; c = cv2.resize(c, (512, 512), interpolation=cv2.INTER_NEAREST if up else cv2.INTER_AREA); a = cv2.resize(a, (512, 512), interpolation=cv2.INTER_NEAREST); r, q = divmod(i, COLS); C[r * 512:r * 512 + 512, q * 512:q * 512 + 512] = c[::-1]; M[r * 512:r * 512 + 512, q * 512:q * 512 + 512] = a[::-1]
     p = [cv2.imencode('.png', x, [cv2.IMWRITE_PNG_COMPRESSION, 9])[1].tobytes() for x in (C, M)]; T = json.dumps(dict(asset=dict(version='2.0', generator='tiles.py'), extras=dict(files=dict(atlas=[0, len(p[0])], mask=[len(p[0]), len(p[1])])))).encode(); T += b' ' * (-len(T) % 4); b = p[0] + p[1]; b += b'\0' * (-len(b) % 4)
     open(A + 'sheets.glb', 'wb').write(struct.pack('<4sIIII', b'glTF', 2, 28 + len(T) + len(b), len(T), 0x4E4F534A) + T + struct.pack('<II', len(b), 0x004E4942) + b); open(s, 'w').write(sig); return COLS, ROWS
+def trains_(T, H):                                         # the lines trains run on stop at the buffers of the big stations, not in the ticket hall
+    from shapely.geometry import LineString, Polygon
+    P = [Polygon(list(zip(h['e'][::2], h['e'][1::2]))).buffer(0) for h in H if h.get('e')]; o = []
+    for t in T:
+        l = LineString(list(zip(t[::2], t[1::2])))
+        for p in P:
+            if l.intersects(p): l = l.difference(p); l = max(getattr(l, 'geoms', [l]), key=lambda g: g.length)
+        if l.length > 200: o.append([round(v, 1) for c in l.coords for v in c])
+    return o
 def main():
     t = time.time(); os.makedirs(A + 't', exist_ok=True); names = [os.path.basename(f)[2:-4] for f in glob.glob(O + 'g_*.pkl')]; only = [tuple(int(v) for v in a.split(',')) for a in sys.argv[1:]]; every = sorted({tuple(int(v) for v in os.path.basename(f).split('__')[0].split('_')) for f in glob.glob(O + 'frag/*.pkl')})
     touch = lambda a, b: not only or any(a * TL < r[2] + 40 and (a + 1) * TL > r[0] - 40 and b * TL < r[3] + 40 and (b + 1) * TL > r[1] - 40 for r in (rect(*o) for o in only)); L, S = {}, {}
@@ -84,6 +93,6 @@ def main():
         for p in g['PLACES']:
             if p['n'] not in seen: seen.add(p['n']); P.append(dict(n=p['n'], x=p['x'], z=p['z']))
     D = home['HOME']['dock']; D = dict(col=[[round(float(v), 3) for v in c[:7]] for c in D['col']], lamps=[[*map(float, l[:3]), l[3]] for l in D['lamps']], lights=[[float(l[0]), float(l[2]), float(l[1]), *map(float, l[3:7]), 1 if l[2] > 3 else 0] for l in D['lights']], props={k: [float(u) for q in v for u in q] for k, v in D['props'].items() if v})
-    json.dump(dict(tile=TL, block=[W, H], blocks=blk, tiles=idx, far=[len(far), hashlib.md5(far).hexdigest()[:6]], map=[x0, z0, PX, mw, mh], sheets=ORD, cols=COLS, rows=ROWS, estate=home['HOME']['estate'], hall=home['HOME']['hall'], dock=D, tube=[x for g in G_ for x in g['TUBES']], stations=[s for g in G_ for s in g['STATIONS'] if s['k'] == 'station'], trains=net.get('trains', []), trainY=home['HV'] + .15, sights={**json.load(open(HERE + '/../osm/sights_at.json')), **json.load(open(HERE + '/west_at.json'))}, places=sorted((p for p in P if p.get('k') != 'city'), key=lambda p: dict(suburb=0, quarter=1, town=1, village=2, neighbourhood=3, square=4).get(p.get('k'), 5))), open(A + 'world.json', 'w'), separators=(',', ':'), default=float)
+    json.dump(dict(tile=TL, block=[W, H], blocks=blk, tiles=idx, far=[len(far), hashlib.md5(far).hexdigest()[:6]], map=[x0, z0, PX, mw, mh], sheets=ORD, cols=COLS, rows=ROWS, estate=home['HOME']['estate'], hall=home['HOME']['hall'], dock=D, tube=[x for g in G_ for x in g['TUBES']], stations=[s for g in G_ for s in g['STATIONS'] if s['k'] == 'station'], trains=trains_(net.get('trains', []), [h for g in G_ for h in g.get('STN', [])]), halls=[{k: v for k, v in h.items() if k != 'e'} for g in G_ for h in g.get('STN', [])], trainY=home['HV'] + .15, sights={**json.load(open(HERE + '/../osm/sights_at.json')), **json.load(open(HERE + '/west_at.json'))}, places=sorted((p for p in P if p.get('k') != 'city'), key=lambda p: dict(suburb=0, quarter=1, town=1, village=2, neighbourhood=3, square=4).get(p.get('k'), 5))), open(A + 'world.json', 'w'), separators=(',', ':'), default=float)
     print('world', len(G_), 'blocks, water', len(wt) // 3, 'skyline', len(sky), 'far', len(far) // 1000, 'KB, map', mw, 'x', mh, os.path.getsize(A + 'map.webp') // 1000, 'KB, places', len(P), round(time.time() - t, 1), 's')
 if __name__ == '__main__': main()
