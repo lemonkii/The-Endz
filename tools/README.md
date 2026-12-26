@@ -12,4 +12,6 @@ Changing the map, from `tools/blender`:
 
 Commit the changed `assets/` and `tools/` source files. `python tools/pack.py pack tools` squeezes the big files again after a build.
 
+What the map says stands somewhere: `python tools/osm/placecount.py <x> <z> <metres>` (x east, z south, metres from London Bridge).
+
 Not here: Blender models and textures in the making (`lm.sh` and the `textures_*.py` scripts need photos and Blender from the PC). The finished textures and models are in `assets/`. Rules for looks, names, logos and personal details are in HANDOVER.md.
