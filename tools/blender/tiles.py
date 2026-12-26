@@ -31,6 +31,16 @@ def light(x0, z0):                                         # lamp light on the g
             a = np.clip((lz + dz * TS).astype(int), 0, n - 1); b = np.clip((lx + dx * TS).astype(int), 0, n - 1); e = e * ~solid[a, b].any(0); M[i0:i1, j0:j1] += e[..., None] * np.array((cr, cg, cb))
     f = (~solid).astype(np.float32); bl = cv2.GaussianBlur(M, (0, 0), .8); wt_ = cv2.GaussianBlur(f, (0, 0), .8)[..., None]; M = np.where(solid[..., None], cv2.blur(M * f[..., None], (5, 5)) / np.maximum(cv2.blur(f, (5, 5))[..., None], .15), bl / np.maximum(wt_, .3))
     return C[MG * 2:-MG * 2, MG * 2:-MG * 2], (np.sqrt(np.clip(M[MG:-MG, MG:-MG] / 1.6, 0, 1)) * 255 + .5).astype(np.uint8)
+PLAN_ = json.loads(open(HERE + '/../../js/data/rooms.js', encoding='utf8').read().split('export default', 1)[1].strip().rstrip(';'))
+def reach(R):                                              # a shop whose door has no room to stand at (a railway arch, a fence or the next house is in the way) stays shut: its front is there, its room is not
+    if not R: return R, []
+    q = np.array([r[:2] for r in R], float); x0, z0, x1, z1 = q[:, 0].min() - 9, q[:, 1].min() - 9, q[:, 0].max() + 9, q[:, 1].max() + 9; C = [g['COL'] for g in around(x0, z0, x1, z1)]; C = np.concatenate([np.asarray(c, float).reshape(-1, 7) for c in C]); C = C[(C[:, 6] > .5) & (C[:, 5] < 1.6)]; keep, shut = [], []
+    h = np.hypot(C[:, 2], C[:, 3]) / 2; co, si = np.cos(C[:, 4]), np.sin(C[:, 4])
+    for r in R:
+        x, z, t, w, _, k = r[:6]; o = PLAN_[k]; u = (o['dx'] + o['dw'] / 2) * w / o['W']; c, n = math.cos(t), math.sin(t); m = np.hypot(C[:, 0] - x, C[:, 1] - z) < h + w + 3; D, cc, ss = C[m], co[m], si[m]
+        def free(du, d): px, pz = x + (u + du) * c + d * n, z - (u + du) * n + d * c; X, Z = px - D[:, 0], pz - D[:, 1]; a, b = np.abs(X * cc - Z * ss) - D[:, 2] / 2, np.abs(X * ss + Z * cc) - D[:, 3] / 2; return not (np.hypot(np.maximum(a, 0), np.maximum(b, 0)) < .3).any()
+        (keep if any(all(free(du, d) for d in (.62, .8, 1., 1.2)) for du in (-.3, -.15, 0, .15, .3)) else shut).append(r)
+    return keep, shut
 def tile(job):
     a, b, lanes, heads = job; x0, z0 = a * TL, b * TL; fr = [pickle.load(open(f, 'rb')) for f in sorted(glob.glob(O + f'frag/{a}_{b}__*.pkl'))]; blob = bytearray(); J = dict(a=a, b=b)
     def put(x): x = bytes(x) if isinstance(x, (bytes, bytearray)) else np.ascontiguousarray(x).tobytes(); o = len(blob); blob.extend(x); blob.extend(b'\0' * (-len(x) % 4)); return [o, len(x)]
@@ -40,6 +50,7 @@ def tile(job):
     ks = sorted({k for f in fr for k in f['props']}); J['props'] = {k: put(np.concatenate([f['props'][k] for f in fr if k in f['props']]).astype(np.float32)) for k in ks}
     li = [g['LIGHTS'][(np.floor(g['LIGHTS'][:, 0] / TL) == a) & (np.floor(g['LIGHTS'][:, 1] / TL) == b)] for g in around(x0, z0, x0 + TL, z0 + TL)]; li = np.concatenate(li) if li else np.zeros((0, 8), np.float32); J['lights'] = put(np.stack([li[:, 0], li[:, 2], li[:, 1], li[:, 3], li[:, 4], li[:, 5], li[:, 6], (li[:, 2] > 3).astype(np.float32)], 1).astype(np.float32))
     for k in ('lamps', 'rooms', 'walk', 'idle', 'names'): J[k] = cat(k)
+    J['rooms'] = reach(J['rooms'])[0]
     J['lanes'] = lanes; J['heads'] = heads
     js = json.dumps(J, separators=(',', ':'), default=float).encode(); js += b' ' * (-len(js) % 4); co = zlib.compressobj(9, zlib.DEFLATED, 31); z = co.compress(struct.pack('<I', len(js)) + js + bytes(blob)) + co.flush(); ok, w = cv2.imencode('.webp', L[..., ::-1], [cv2.IMWRITE_WEBP_QUALITY, 82]); w = w.tobytes(); d = struct.pack('<4sI', b'END1', len(z)) + z + w
     p = A + f't/{a}_{b}.bin'

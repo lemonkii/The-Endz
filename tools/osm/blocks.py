@@ -82,7 +82,7 @@ def block(i, j):
     for e in [w for w in ways.values() if closed(w)] + rels:
         t = T(e); part = t.get('building:part') not in (None, 'no'); bl = t.get('building') not in (None, 'no', 'houseboat', 'construction', 'bridge', 'static_caravan')
         if not part and not bl or bl and not part and ((num(t.get('layer'), 0) or 0) < 0 or t.get('location') == 'underground'): continue
-        if t.get('attraction') == 'big_wheel': continue
+        if t.get('attraction') == 'big_wheel' or 'unnels)' in t.get('name', ''): continue          # "Victoria Tube Station (buildings and tunnels)": the outline of what is underground, not a building
         g = fix(Polygon(line(e['geometry']))) if e['type'] == 'way' else rel_poly(e)
         if part and not g.is_empty and g.distance(Point(-2853, 321)) < 80 and g.area < 120: continue          # the legs and cables of the Eye: it has its own model
         for q in polys(g):

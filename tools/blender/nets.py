@@ -18,6 +18,17 @@ def main():
     for q in FL.net():                                     # the flyovers, in pieces of about 150 m, each with its heights. Every one is one-way, and starts and ends on a street's own junction
         S, P, H = q['s'], q['p'], q['h']; m = max(1, round(S[-1] / 150)); at = sorted({0, len(S) - 1, *(min(range(len(S)), key=lambda i: abs(S[i] - S[-1] * k / m)) for k in range(1, m))})
         for i, j in zip(at, at[1:]): e = dict(p=[tuple(p) for p in P[i:j + 1]], h=[float(v) for v in H[i:j + 1]], w=q['w'][(i + j) // 2], o=1, k='trunk', s=0, n='', B='fly'); e['a'], e['b'] = node(e['p'][0], 'fly'), node(e['p'][-1], 'fly'); e['p'] = [pos[e['a']], *e['p'][1:-1], pos[e['b']]]; ED.append(e)
+    # where both halves of a main road stop (the mouth of a tunnel, the edge of the map) the traffic turns round; without that the pruning below eats the whole road, flyovers and all
+    ind, out = {}, {}
+    for e in ED:
+        out.setdefault(e['a'], []).append(e); ind.setdefault(e['b'], []).append(e)
+        if not e['o']: out.setdefault(e['b'], []).append(e); ind.setdefault(e['a'], []).append(e)
+    big = lambda L: any(e['o'] and e['k'] in ('trunk', 'primary', 'secondary') for e in L); X = [n for n in ind if n not in out and big(ind[n])]; Y = [n for n in out if n not in ind and big(out[n])]; _tb = 0
+    dir_ = lambda e, end: (lambda p, q: math.atan2(q[1] - p[1], q[0] - p[0]))(*(e['p'][-2:] if end else e['p'][:2]))
+    for d, x, y in sorted((math.dist(pos[x], pos[y]), x, y) for x in X for y in Y if math.dist(pos[x], pos[y]) < 32):
+        if x not in X or y not in Y or d < 4 or math.cos(dir_(ind[x][0], 1) - dir_(out[y][0], 0)) > -.5: continue
+        X.remove(x); Y.remove(y); _tb += 1; ED.append(dict(p=[pos[x], pos[y]], a=x, b=y, w=3.5, o=1, k='primary', s=0, n='', B='turn'))
+    print('turned round at tunnels and the map edge', _tb, 'still open', len(X), len(Y))
     n0 = len(ED)
     while True:                                            # dead ends go, again and again
         od, id_ = {}, {}

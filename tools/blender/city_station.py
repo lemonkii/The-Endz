@@ -10,8 +10,8 @@ STN_DOORS = dict(
     cannon=dict(doors=[dict(at=(-808.6, -577.1), i=(-.283, .959), W=15., w=7.4, big=True)]),
     fenchurch=dict(doors=[dict(at=(-49.3, -595.1), i=(.954, .3), W=14., w=6.8, big=True)]),                                       # Fenchurch Place
     euston=dict(stray=90, ext=13, doors=[dict(at=(-3785.6, -2383.6), i=(-.545, -.838), W=17., w=9., big=True), dict(at=(-3730.6, -2425.5), i=(-.559, -.829), W=13., w=6., big=True)]),
-    paddington=dict(doors=[dict(at=(-6762.7, -1123.8), i=(-.663, -.749), W=15., w=7.4, big=True)]),
-    liverpool=dict(reach=14, doors=[dict(at=(-259.4, -1264.2), i=(.316, -.949), W=15., w=7.4, big=True), dict(at=(-172.2, -1253.6), i=(-.947, -.321), W=13., w=6., big=True)]),
+    paddington=dict(doors=[dict(at=(-6748.7, -1149.2), i=(-1., .025), W=15., w=7.4, big=True)]),
+    liverpool=dict(reach=14, doors=[dict(at=(-286.8, -1262.1), i=(.312, -.95), W=9., w=5.4, big=True), dict(at=(-172.2, -1253.6), i=(-.947, -.321), W=13., w=6., big=True)]),
     victoria=dict(stray=90, skip=('1',), doors=[dict(at=(-4552.8, 1149.3), i=(-.375, .927), W=17., w=9., big=True), dict(at=(-4493.8, 1169.4), i=(-.387, .922), W=13., w=6., big=True)]),
     marylebone=dict(heads=('1', '3'), doors=[dict(at=(-5834.6, -1792.7), i=(-.308, -.951), W=15., w=7.4, big=True)]),
 )

@@ -13,6 +13,7 @@ num = lambda v: float(re.match(r'[\d.]+', v).group()) if v and re.match(r'\d', v
 STAGE = dict(theatre='theatre', cinema='cinema', library='library', fire_station='fire', police='police', arts_centre='arts', courthouse='court', townhall='hall', events_venue='venue', concert_hall='theatre', music_venue='venue')
 def sort(t, g):
     b, l, m, a = t.get('building'), t.get('leisure'), t.get('man_made'), t.get('amenity'); poly = g.geom_type.endswith('Polygon'); A = g.area; low = (t.get('name', '') + t.get('club', '')).lower()
+    if 'unnels)' in t.get('name', ''): return None
     if t.get('disused') == 'yes' or t.get('demolished') or 'proposed' in str(l): return None
     if poly and b not in (None, 'no', 'roof') and (b == 'boathouse' or ('rowing' in t.get('sport', '') or 'boat house' in low or 'boathouse' in low) and a not in ('pub', 'restaurant', 'cafe')): return 'boat', {}
     if l == 'slipway' or m in ('slip', 'slipway'): return ('slip', {}) if num(t.get('layer', '0')) is not None else None

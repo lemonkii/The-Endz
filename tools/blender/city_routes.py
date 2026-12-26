@@ -1,7 +1,7 @@
 # Part of city.py: where people walk, where cars drive, and the longest run of viaduct for the train.
 SPD = {'trunk': 9.5, 'primary': 9, 'secondary': 8.5, 'tertiary': 8, 'unclassified': 7, 'residential': 6.5}; key = lambda p: (round(p[0], 1), round(p[1], 1)); 
 _pb = lambda p: [p[0], 856.6] if abs(p[0] + 45.2) < .3 and abs(p[1] - 854.6) < .3 else p                                    # the mouth of Purbrook Street is pinched by the shop on the corner: one car at a time, down the middle of what is left
-use = [{**r, 'p': [_pb(p) for p in r['p']], 'w': 3.9 if r['p'][0][0] < -50 else r['w'], 'park': 0} if r['n'] == 'Purbrook Street' else r for r in D['roads'] if r['k'] in SPD and (r['w'] > 5.15 or r['n'] == 'Purbrook Street' or r['w0'] > 5.15 and r['w'] > 4.2 and any(min(abs(p[0] - X0), abs(p[0] - X1), abs(p[1] - Z0), abs(p[1] - Z1)) < 1.5 for p in (r['p'][0], r['p'][-1])))]
+use = [{**r, 'p': [_pb(p) for p in r['p']], 'w': 3.9 if r['p'][0][0] < -50 else r['w'], 'park': 0} if r['n'] == 'Purbrook Street' else r for r in D['roads'] if r['k'] in SPD and (r['w'] > 5.15 or r['o'] and (r['w'] > 3.4 or r['k'] in ('trunk', 'primary', 'secondary') and r['w0'] > 5.15 and LineString(r['p']).length < 45) or r['n'] == 'Purbrook Street' or r['w0'] > 5.15 and r['w'] > 4.2 and any(min(abs(p[0] - X0), abs(p[0] - X1), abs(p[1] - Z0), abs(p[1] - Z1)) < 1.5 for p in (r['p'][0], r['p'][-1])))]
 _tb = [r for r in use if r['n'] == 'Tower Bridge']; _te = [(p, r) for r in _tb for p in (r['p'][0], r['p'][-1])]      # the map leaves the road out where it runs under the two towers
 use += [{**r, 'p': [p, q], 'park': 0} for i, (p, r) in enumerate(_te) for q, t in _te[i + 1:] if r is not t and 1 < math.dist(p, q) < 14]
 _c = {}; [_c.__setitem__(key(p), _c.get(key(p), 0) + 1) for r in use for p in r['p']]                                        # and hairline gaps in a street that carries on
@@ -13,13 +13,13 @@ for i, (p, a, r, k) in enumerate(_e):
 cnt = {}
 for r in use:
     for i, p in enumerate(r['p']): cnt[key(p)] = cnt.get(key(p), 0) + (1 if 0 < i < len(r['p']) - 1 else 1)
-ED = []
+ED = []          # (a one-way street needs room for one lane only: asking for two cut Kingsway, London Wall and most flyovers off at one narrow link)
 for r in use:
     cur = [r['p'][0]]
     for i, p in enumerate(r['p'][1:], 1):
         cur.append(p)
         if cnt[key(p)] > 1 or i == len(r['p']) - 1:
-            if sum(math.dist(a, b) for a, b in zip(cur, cur[1:])) > .3: ED.append(dict(p=cur, w=r['w'], o=r['o'], k=r['k'], s=-r.get('park', 0), n=r['n']))
+            if sum(math.dist(a, b) for a, b in zip(cur, cur[1:])) > .3: ED.append(dict(p=cur, w=max(r['w'], 3.5) if r['o'] else r['w'], o=r['o'], k=r['k'], s=-r.get('park', 0), n=r['n']))
             cur = [p]
 SBQ = [b['q'] for b in SOL if b['mh'] < 3.5]; SBT = STRtree(SBQ); _n = len(ED)
 ED = [e for e in ED if LineString(e['p']).intersection(F.SOLIDREG.union(F.ADDREG)).length < .5]

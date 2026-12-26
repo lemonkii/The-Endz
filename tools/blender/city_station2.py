@@ -61,6 +61,12 @@ def st_stn(s):
             if L > 7: w = 1.15; p2, q2 = (p[0] - nx * w, p[1] - nz * w), (q[0] - nx * w, q[1] - nz * w); p, q = ((c[0] + nx * .05, c[1] + nz * .05) for c in (p, q)); n = max(1, round(l / 1.6)); u0, v0, u1, v1 = BC(13); [quad(B_, (f[0], PY + .012, f[1]), (g[0], PY + .012, g[1]), (g2[0], PY + .012, g2[1]), (f2[0], PY + .012, f2[1]), (u0, v1, u1, v0), g='d', flag=8, tint=126) for (g, f), (g2, f2) in zip(st_cut_edge(p, q, l, n), st_cut_edge(p2, q2, l, n))]
     for q in chunks(PLU): st_tris(L_('slabs_hs'), tri(q), PY, flag=5, tint=112)
     st_cover(PLU, B - .3, PY, r, .22, 26, over=False)
+    if PY - C > .5:                                         # platforms higher than the floor in front of them: one broad step all along their ends, behind the gates
+        for a, b, L, nx, nz in st_ring_edges(PLU):
+            if L < .6 or nx * d[0] + nz * d[1] > -.45 or not conc.buffer(2.5).contains(Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)): continue
+            for p, q in st_cut_edge(a, b, L, max(1, round(L / 5))):
+                l = math.dist(p, q); m = ((p[0] + q[0]) / 2 + nx * .42, (p[1] + q[1]) / 2 + nz * .42); q_ = math.atan2(-(q[1] - p[1]), q[0] - p[0]); h = (PY - C) / 2; box(L_('pier_stone'), m[0], C, m[1], l, h, .84, q_, (0, 0, l / 2.6, .14), g='d', skip='b', flag=7, tint=140); solid(*m, l, .84, q_, C - .2, C + h)
+                e = (m[0] + nx * .36, m[1] + nz * .36); box(B_, e[0], C + h, e[1], l, .012, .1, q_, BC(13), g='d', skip='b', flag=8)
     # ---- shops along the outside walls of the concourse, and what the doors keep clear
     keep = shapely.union_all([*[st_rect(e['P'], -3, e['stair']['u1'] + 9 if up else 12, -e['W'] / 2 - 1.2, e['W'] / 2 + 1.2) for e in s['doors']], LineString(s['H']).buffer(17)]); fl = shapely.union_all([LineString([a, b]).buffer(6.2, cap_style='square', join_style='mitre') for a, b, nx, nz, z in FR]); strip = conc.intersection(fl).difference(keep).buffer(-1.2, join_style='mitre').buffer(1.2, join_style='mitre'); strip = shapely.union_all([g for g in parts_of(strip) if g.area > 45]); inner = conc.difference(strip); pin = prep(inner); sh = 0; SW_ = L_('lit_stn_shop')
     for a, b, L, nx, nz in st_ring_edges(strip):
